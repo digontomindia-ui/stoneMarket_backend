@@ -55,6 +55,8 @@ exports.getBusinessProfile = async (req, res, next) => {
 
     const fallbackPhone = profile.owners?.[0]?.phone || profile.phone || profile.userId?.mobile || profile.userId?.phone || null;
     const fallbackWhatsapp = profile.owners?.[0]?.whatsapp || profile.whatsapp || fallbackPhone;
+    const fallbackEmail = profile.email || profile.owners?.[0]?.email || profile.userId?.email || null;
+    const fallbackWebsite = profile.website || null;
 
     const publicProfile = {
       id: profile._id,
@@ -68,9 +70,13 @@ exports.getBusinessProfile = async (req, res, next) => {
       gallery_photos: profile.gallery_photos || [],
       gallery_videos: profile.gallery_videos || [],
       owners,
+      email: fallbackEmail,
+      website: fallbackWebsite,
       contact: {
         phone: fallbackPhone,
         whatsapp: fallbackWhatsapp,
+        email: fallbackEmail,
+        website: fallbackWebsite,
       },
       established_year: profile.established_year || null,
       gst_number: profile.gst_number || null,
