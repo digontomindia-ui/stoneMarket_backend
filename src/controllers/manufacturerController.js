@@ -125,7 +125,7 @@ exports.getManufacturers = async (req, res, next) => {
       logo: stripLargeBase64(m.logo || m.owners?.[0]?.photo || null),
       short_description: m.company_details?.substring(0, 50) || '',
       speciality: m.speciality || '',
-      category: m.manufacturer_category?.name || 'Manufacturer',
+      category: m.manufacturer_category?.name || '',
       state: m.address?.state,
       district: m.address?.district,
       area: m.address?.area,
@@ -241,7 +241,7 @@ exports.getManufacturerProfile = async (req, res, next) => {
         cover_images: coverImages,
         gallery_photos: profile.gallery_photos || [],
         gallery_videos: profile.gallery_videos || [],
-        category: profile.manufacturer_category?.name || 'Manufacturer',
+        category: profile.manufacturer_category?.name || '',
         verified: profile.status === 'active',
         property_status: profile.premises_status || 'owned'
       },

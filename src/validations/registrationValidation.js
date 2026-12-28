@@ -51,7 +51,7 @@ exports.manufacturerStep1 = Joi.object({
   iec_number: Joi.string().allow('', null).optional(),
   granite_colors: Joi.array().items(Joi.string()).min(1).required(),
   manufacturer_categories: Joi.array().items(Joi.string()).min(1).optional(),
-  manufacturer_category: Joi.string().optional(),
+  manufacturer_category: Joi.string().trim().min(1).optional(),
   is_export_unit: Joi.boolean().required(),
   monthly_capacity_sqf: Joi.number().min(0).required(),
   capacity_unit: Joi.string().valid('Ton', 'Cubic Meter', 'Tons', 'Sq.Ft', 'Sq.ft', 'Sq.Mtr').optional(),
@@ -60,6 +60,8 @@ exports.manufacturerStep1 = Joi.object({
     quantity: Joi.number().min(1).required()
   })).optional(),
   working_times: Joi.string().optional()
+}).or('manufacturer_category', 'manufacturer_categories').messages({
+  'object.missing': 'Manufacturer category is required'
 });
 
 // Showroom Validation
