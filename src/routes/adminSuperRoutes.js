@@ -753,6 +753,118 @@ router.delete('/locations/:stateId/districts/:districtId', async (req, res) => {
 });
 
 /**
+ * POST /api/admin/super/locations/:stateId/districts/:districtId/areas (Add Area)
+ */
+router.post('/locations/:stateId/districts/:districtId/areas', async (req, res) => {
+  try {
+    const Location = require('../models/Location');
+    const { areaName, name, pincode, image } = req.body;
+    const finalName = (areaName || name || '').toString().trim();
+    if (!finalName) return errorResponse(res, 'Area name is required', null, 400);
+
+    const loc = await Location.findById(req.params.stateId);
+    if (!loc) return errorResponse(res, 'State not found', null, 404);
+
+    const dist = loc.districts.id(req.params.districtId);
+    if (!dist) return errorResponse(res, 'District not found', null, 404);
+
+    const exists = (dist.areas || []).some(
+      (a) => (a.name || '').trim().toLowerCase() === finalName.toLowerCase()
+    );
+    if (exists) {
+      return errorResponse(res, 'Area already exists in this district', null, 409);
+    }
+
+    let uploadedImage = image || '';
+    if (image && image.startsWith('data:image')) {
+      uploadedImage = await processBase64Image(image, `locations/areas/${Date.now()}`);
+    }
+
+    dist.areas.push({
+      name: finalName,
+      pincode: (pincode || '').toString().trim(),
+      image: uploadedImage,
+    });
+    await loc.save();
+
+    return successResponse(res, 'Area added successfully', loc);
+  } catch (err) {
+    return errorResponse(res, err.message, err, 500);
+  }
+});
+
+/**
+ * PUT /api/admin/super/locations/:stateId/districts/:districtId/areas/:areaId (Update Area)
+ */
+router.put('/locations/:stateId/districts/:districtId/areas/:areaId', async (req, res) => {
+  try {
+    const Location = require('../models/Location');
+    const { areaName, name, pincode, image } = req.body;
+
+    const loc = await Location.findById(req.params.stateId);
+    if (!loc) return errorResponse(res, 'State not found', null, 404);
+
+    const dist = loc.districts.id(req.params.districtId);
+    if (!dist) return errorResponse(res, 'District not found', null, 404);
+
+    const area = dist.areas.id(req.params.areaId);
+    if (!area) return errorResponse(res, 'Area not found', null, 404);
+
+    const finalName = (areaName ?? name);
+    if (finalName !== undefined) {
+      const trimmed = finalName.toString().trim();
+      if (!trimmed) return errorResponse(res, 'Area name cannot be empty', null, 400);
+      const duplicate = (dist.areas || []).some(
+        (a) =>
+          String(a._id) !== String(area._id) &&
+          (a.name || '').trim().toLowerCase() === trimmed.toLowerCase()
+      );
+      if (duplicate) {
+        return errorResponse(res, 'Another area with this name already exists', null, 409);
+      }
+      area.name = trimmed;
+    }
+
+    if (pincode !== undefined) area.pincode = (pincode || '').toString().trim();
+    if (image !== undefined) {
+      if (image && image.startsWith('data:image')) {
+        area.image = await processBase64Image(image, `locations/areas/${Date.now()}`);
+      } else {
+        area.image = image;
+      }
+    }
+
+    await loc.save();
+    return successResponse(res, 'Area updated successfully', loc);
+  } catch (err) {
+    return errorResponse(res, err.message, err, 500);
+  }
+});
+
+/**
+ * DELETE /api/admin/super/locations/:stateId/districts/:districtId/areas/:areaId (Delete Area)
+ */
+router.delete('/locations/:stateId/districts/:districtId/areas/:areaId', async (req, res) => {
+  try {
+    const Location = require('../models/Location');
+    const loc = await Location.findById(req.params.stateId);
+    if (!loc) return errorResponse(res, 'State not found', null, 404);
+
+    const dist = loc.districts.id(req.params.districtId);
+    if (!dist) return errorResponse(res, 'District not found', null, 404);
+
+    const area = dist.areas.id(req.params.areaId);
+    if (!area) return errorResponse(res, 'Area not found', null, 404);
+
+    dist.areas.pull({ _id: req.params.areaId });
+    await loc.save();
+    return successResponse(res, 'Area deleted successfully', loc);
+  } catch (err) {
+    return errorResponse(res, err.message, err, 500);
+  }
+});
+
+/**
  * DELETE /api/admin/super/locations/:stateId
  */
 router.delete('/locations/:stateId', async (req, res) => {
