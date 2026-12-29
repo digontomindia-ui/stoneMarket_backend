@@ -64,7 +64,7 @@ exports.getBusinessProfile = async (req, res, next) => {
       type: profile.business_type,
       location: profile.address,
       about: profile.company_details,
-      logo: profile.logo || profile.owners?.[0]?.photo || null,
+      logo: profile.logo || null,
       cover_image: profile.cover_image || null,
       cover_images: profile.cover_image ? [profile.cover_image] : (profile.cover_images || []),
       gallery_photos: profile.gallery_photos || [],

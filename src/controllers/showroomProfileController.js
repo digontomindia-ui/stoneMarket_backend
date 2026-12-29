@@ -527,7 +527,7 @@ exports.updateProfile = async (req, res, next) => {
         {
           $set: {
             businessName: profile.company_name,
-            logo: profile.logo || profile.owners?.[0]?.photo || null,
+            logo: profile.logo || null,
             coverImage: profile.cover_image || null,
             status: profile.status === 'active' ? 'active' : 'pending'
           }

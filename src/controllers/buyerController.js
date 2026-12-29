@@ -260,7 +260,7 @@ exports.getBuyers = async (req, res, next) => {
       return {
         id: b._id,
         name: b.company_name,
-        logo: stripLargeBase64(b.logo || b.owners?.[0]?.photo || null),
+        logo: stripLargeBase64(b.logo || null),
         cover_image: stripLargeBase64(b.cover_image || null),
         cover_images: b.cover_image ? [b.cover_image] : (b.cover_images || []),
         gallery_photos: b.gallery_photos || [],
@@ -366,7 +366,7 @@ exports.getBuyerProfile = async (req, res, next) => {
       id: buyer._id,
       company: {
         name: buyer.company_name,
-        logo: buyer.logo || buyer.owners?.[0]?.photo || null,
+        logo: buyer.logo || null,
         cover_image: buyer.cover_image || null,
         cover_images: buyer.cover_image ? [buyer.cover_image] : (buyer.cover_images || []),
         gallery_photos: buyer.gallery_photos || [],

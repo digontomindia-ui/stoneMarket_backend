@@ -402,7 +402,7 @@ exports.updateProfile = async (req, res, next) => {
         $set: {
           businessName: updated.company_name,
           description: updated.about_business || updated.company_details,
-          logo: updated.logo || updated.owners?.[0]?.photo,
+          logo: updated.logo || null,
           coverImage: updated.cover_image,
           status: updated.status === 'active' ? 'active' : 'pending',
           'address.line1': updated.address?.full_address,

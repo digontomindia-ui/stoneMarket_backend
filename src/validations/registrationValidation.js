@@ -6,7 +6,8 @@ const commonStep1 = {
   established_year: Joi.number().min(1800).max(new Date().getFullYear()).required(),
   company_details: Joi.string().allow('', null),
   email: Joi.string().trim().email({ tlds: { allow: false } }).allow('', null).optional(),
-  website: Joi.string().trim().allow('', null).optional()
+  website: Joi.string().trim().allow('', null).optional(),
+  working_times: Joi.string().trim().allow('', null).optional()
 };
 
 const commonOwnerSchema = Joi.object({

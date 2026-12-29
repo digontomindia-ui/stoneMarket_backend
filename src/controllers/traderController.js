@@ -128,7 +128,7 @@ exports.getTraders = async (req, res, next) => {
     const items = traders.map(t => ({
       id: t._id,
       name: t.company_name,
-      logo: stripLargeBase64(t.logo || t.owners?.[0]?.photo || null),
+      logo: stripLargeBase64(t.logo || null),
       cover_image: stripLargeBase64(t.cover_image || null),
       cover_images: t.cover_image ? [t.cover_image] : (t.cover_images || []),
       gallery_photos: t.gallery_photos || [],
@@ -188,7 +188,7 @@ exports.getTraderProfile = async (req, res, next) => {
       id: profile._id,
       company: {
         name: profile.company_name,
-        logo: profile.logo || profile.owners?.[0]?.photo || null,
+        logo: profile.logo || null,
         cover_image: profile.cover_image || null,
         cover_images: profile.cover_image ? [profile.cover_image] : (profile.cover_images || []),
         gallery_photos: profile.gallery_photos || [],
@@ -249,6 +249,7 @@ exports.getTraderProfile = async (req, res, next) => {
       })),
       materials: profile.granite_colors || [],
       brands: profile.brands || [],
+      working_time: profile.working_times || null,
       working_hours: profile.working_hours || {},
       infrastructure: profile.machines?.map(m => ({
         name: m.machine_name,

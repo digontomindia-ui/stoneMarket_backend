@@ -164,7 +164,7 @@ exports.getProductDetail = async (req, res, next) => {
     const businessId = bp._id || v._id;
     const companyName = bp.company_name || v.businessName || 'Natural Stone Enterprise';
     const businessType = bp.business_type || v.businessType || v.category || product.business_type || 'manufacturer';
-    const logo = bp.logo || bp.owners?.[0]?.photo || v.logo || null;
+    const logo = bp.logo || v.logo || null;
     const coverImage = bp.cover_image || v.coverImage || null;
     const addr = bp.address || v.address || {};
 

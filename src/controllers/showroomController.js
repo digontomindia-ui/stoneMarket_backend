@@ -119,7 +119,7 @@ exports.getShowrooms = async (req, res, next) => {
     const items = showrooms.map(s => ({
       id: s._id,
       name: s.company_name,
-      logo: stripLargeBase64(s.logo || s.owners?.[0]?.photo || null),
+      logo: stripLargeBase64(s.logo || null),
       cover_image: stripLargeBase64(s.cover_image || null),
       cover_images: s.cover_image ? [s.cover_image] : (s.cover_images || []),
       gallery_photos: s.gallery_photos || [],
@@ -177,7 +177,7 @@ exports.getShowroomProfile = async (req, res, next) => {
       id: profile._id,
       company: {
         name: profile.company_name,
-        logo: profile.logo || profile.owners?.[0]?.photo || null,
+        logo: profile.logo || null,
         cover_image: profile.cover_image || null,
         cover_images: profile.cover_image ? [profile.cover_image] : (profile.cover_images || []),
         gallery_photos: profile.gallery_photos || [],

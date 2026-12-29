@@ -63,7 +63,7 @@ exports.getFeed = async (req, res, next) => {
       const businessId = bp._id || v._id;
       const companyName = bp.company_name || v.businessName || 'Natural Stone Supplier';
       const businessType = bp.business_type || v.businessType || v.category || p.business_type || 'manufacturer';
-      const logo = bp.logo || bp.owners?.[0]?.photo || v.logo || null;
+      const logo = bp.logo || v.logo || null;
       const coverImage = bp.cover_image || v.coverImage || null;
       const isVerified = bp.is_verified !== undefined ? bp.is_verified : (v.is_verified || true);
       const addr = bp.address || v.address || {};

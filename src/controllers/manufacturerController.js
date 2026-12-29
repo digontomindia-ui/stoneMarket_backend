@@ -122,7 +122,7 @@ exports.getManufacturers = async (req, res, next) => {
     const items = manufacturers.map(m => ({
       id: m._id,
       company_name: m.company_name,
-      logo: stripLargeBase64(m.logo || m.owners?.[0]?.photo || null),
+      logo: stripLargeBase64(m.logo || null),
       short_description: m.company_details?.substring(0, 50) || '',
       speciality: m.speciality || '',
       category: m.manufacturer_category?.name || '',
