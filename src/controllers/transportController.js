@@ -752,7 +752,7 @@ exports.getLocalNearby = async (req, res, next) => {
         provider_logo: stripLargeBase64(v.providerId?.logo || null),
         driver_name: v.driver_name || v.providerId?.company_name || 'Verified Driver',
         provider_name: v.providerId?.company_name || 'Local Transport Service',
-        vehicle_type: v.vehicleTypeId?.name || 'Local Truck',
+        vehicle_type: v.vehicleTypeId?.name || v.vehicle_name || 'Local Truck',
         configuration: v.vehicleTypeId?.configuration || 'Commercial',
         registration_number_masked: maskedReg,
         payload_capacity: v.payload_capacity,
@@ -795,7 +795,7 @@ exports.getLocalNearby = async (req, res, next) => {
       let dist = null;
       if (hasCoords && p.address?.latitude != null && p.address?.longitude != null) {
         dist = calculateHaversineDistanceKm(parsedLat, parsedLon, p.address.latitude, p.address.longitude);
-        if (dist > radiusNum) continue;
+        if (!distName && dist > radiusNum) continue;
       }
       const phone = p.owners?.[0]?.phone || null;
       const whatsapp = p.owners?.[0]?.whatsapp || phone;
