@@ -64,6 +64,11 @@ const transportVehicleSchema = new mongoose.Schema({
   },
   city_name: { type: String },
   state_name: { type: String },
+  from_state: { type: String },
+  from_district: { type: String },
+  to_state: { type: String },
+  to_district: { type: String },
+  price_per_ton: { type: Number },
   last_location_updated_at: { type: Date, default: Date.now },
   is_active: { type: Boolean, default: true },
   is_mock: { type: Boolean, default: false }

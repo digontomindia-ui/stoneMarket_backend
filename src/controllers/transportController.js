@@ -805,7 +805,12 @@ exports.getProviderProfile = async (req, res, next) => {
       availability_status: v.availability_status,
       expected_availability_time: v.expected_available_time,
       registration_number_masked: isOwner || isAdmin ? v.registration_number : v.registration_number.replace(/^([A-Z0-9]{4}).*([A-Z0-9]{2})$/, '$1****$2'),
-      image: v.images?.[0] || null
+      image: v.images?.[0] || null,
+      from_state: v.from_state || null,
+      from_district: v.from_district || null,
+      to_state: v.to_state || null,
+      to_district: v.to_district || null,
+      price_per_ton: v.price_per_ton ?? null
     }));
 
     // 3. Supported Routes

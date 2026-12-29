@@ -483,7 +483,11 @@ async function getVehicles(req, res) {
         { vehicle_model: { $regex: search, $options: 'i' } },
         { registration_number: { $regex: search, $options: 'i' } },
         { vehicle_category: { $regex: search, $options: 'i' } },
-        { state_name: { $regex: search, $options: 'i' } }
+        { state_name: { $regex: search, $options: 'i' } },
+        { from_state: { $regex: search, $options: 'i' } },
+        { from_district: { $regex: search, $options: 'i' } },
+        { to_state: { $regex: search, $options: 'i' } },
+        { to_district: { $regex: search, $options: 'i' } }
       ];
     }
 

@@ -178,6 +178,11 @@ exports.createProviderVehicle = async (req, res, next) => {
       longitude,
       city_name,
       state_name,
+      from_state,
+      from_district,
+      to_state,
+      to_district,
+      price_per_ton,
       availability_status = 'available_now',
       expected_available_time
     } = req.body;
@@ -209,6 +214,11 @@ exports.createProviderVehicle = async (req, res, next) => {
       },
       city_name: city_name || provider.address?.district,
       state_name: state_name || provider.address?.state,
+      from_state,
+      from_district,
+      to_state,
+      to_district,
+      price_per_ton,
       availability_status,
       expected_available_time,
       is_active: true
@@ -246,7 +256,12 @@ exports.updateProviderVehicle = async (req, res, next) => {
       latitude,
       longitude,
       city_name,
-      state_name
+      state_name,
+      from_state,
+      from_district,
+      to_state,
+      to_district,
+      price_per_ton
     } = req.body;
 
     if (driver_name) vehicle.driver_name = driver_name;
@@ -258,6 +273,11 @@ exports.updateProviderVehicle = async (req, res, next) => {
     if (images) vehicle.images = images;
     if (city_name) vehicle.city_name = city_name;
     if (state_name) vehicle.state_name = state_name;
+    if (from_state !== undefined) vehicle.from_state = from_state;
+    if (from_district !== undefined) vehicle.from_district = from_district;
+    if (to_state !== undefined) vehicle.to_state = to_state;
+    if (to_district !== undefined) vehicle.to_district = to_district;
+    if (price_per_ton !== undefined) vehicle.price_per_ton = price_per_ton;
 
     if (!isNaN(parseFloat(longitude)) && !isNaN(parseFloat(latitude))) {
       vehicle.location = {

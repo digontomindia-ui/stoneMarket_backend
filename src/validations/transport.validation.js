@@ -73,6 +73,11 @@ const vehicleSchema = Joi.object({
   permit_type: Joi.string().valid('all_india', 'state_only', 'local_only', 'regional').default('all_india'),
   city_name: Joi.string().trim().allow('', null),
   state_name: Joi.string().trim().allow('', null),
+  from_state: Joi.string().trim().allow('', null),
+  from_district: Joi.string().trim().allow('', null),
+  to_state: Joi.string().trim().allow('', null),
+  to_district: Joi.string().trim().allow('', null),
+  price_per_ton: Joi.number().min(0).allow(null),
   images: Joi.array().items(Joi.string().trim()).max(3),
   // Additional credentials
   fitness_certificate_url: Joi.string().trim().allow('', null),
