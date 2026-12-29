@@ -494,53 +494,19 @@ exports.getMachinery = async (req, res, next) => {
   }
 };
 
+const MACHINERY_READ_ONLY_MSG =
+  'Machinery can only be added during registration or managed by admin';
+
 exports.addMachinery = async (req, res, next) => {
-  try {
-    const profile = await getManufacturerProfile(req.user.id);
-    if (!profile) return errorResponse(res, 'Manufacturer profile not found', null, 404);
-
-    const { machine_name, quantity = 1, description, category } = req.body;
-    profile.machines.push({ machine_name, quantity, description, category });
-    await profile.save();
-
-    return successResponse(res, 'Machine added to factory line', profile.machines, 201);
-  } catch (err) {
-    next(err);
-  }
+  return errorResponse(res, MACHINERY_READ_ONLY_MSG, null, 403);
 };
 
 exports.updateMachinery = async (req, res, next) => {
-  try {
-    const profile = await getManufacturerProfile(req.user.id);
-    if (!profile) return errorResponse(res, 'Manufacturer profile not found', null, 404);
-
-    const machine = profile.machines.id(req.params.id);
-    if (!machine) return errorResponse(res, 'Machine entry not found', null, 404);
-
-    if (req.body.machine_name) machine.machine_name = req.body.machine_name;
-    if (req.body.quantity) machine.quantity = req.body.quantity;
-    if (req.body.description !== undefined) machine.description = req.body.description;
-    if (req.body.category !== undefined) machine.category = req.body.category;
-
-    await profile.save();
-    return successResponse(res, 'Machine entry updated successfully', machine);
-  } catch (err) {
-    next(err);
-  }
+  return errorResponse(res, MACHINERY_READ_ONLY_MSG, null, 403);
 };
 
 exports.deleteMachinery = async (req, res, next) => {
-  try {
-    const profile = await getManufacturerProfile(req.user.id);
-    if (!profile) return errorResponse(res, 'Manufacturer profile not found', null, 404);
-
-    profile.machines.pull(req.params.id);
-    await profile.save();
-
-    return successResponse(res, 'Machine entry removed successfully', profile.machines);
-  } catch (err) {
-    next(err);
-  }
+  return errorResponse(res, MACHINERY_READ_ONLY_MSG, null, 403);
 };
 
 // ==========================================

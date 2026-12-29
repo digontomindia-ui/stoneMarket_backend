@@ -183,9 +183,18 @@ describe('Manufacturer Profile Module (Phase 1)', () => {
       expect(res.body.data.is_export_unit).toBe(true);
     });
 
-    // Machinery Setup
-    it('should add, get, update, and delete factory machinery', async () => {
-      // Add machine
+    // Machinery Setup (read-only for vendors; managed during registration or by admin)
+    it('should allow viewing machinery and reject vendor add, update, and delete', async () => {
+      // Get machinery
+      const getRes = await request(app)
+        .get('/api/manufacturer/machinery')
+        .set('Authorization', `Bearer ${manufacturerToken}`);
+
+      expect(getRes.status).toBe(200);
+      expect(getRes.body.data.length).toBe(2);
+      const existingMachineId = getRes.body.data[0]._id;
+
+      // Add machine blocked
       const addRes = await request(app)
         .post('/api/manufacturer/machinery')
         .set('Authorization', `Bearer ${manufacturerToken}`)
@@ -196,34 +205,22 @@ describe('Manufacturer Profile Module (Phase 1)', () => {
           description: 'High precision profile cutter'
         });
 
-      expect(addRes.status).toBe(201);
-      expect(addRes.body.data.length).toBe(3);
-      const newMachineId = addRes.body.data[2]._id;
+      expect(addRes.status).toBe(403);
 
-      // Get machinery
-      const getRes = await request(app)
-        .get('/api/manufacturer/machinery')
-        .set('Authorization', `Bearer ${manufacturerToken}`);
-
-      expect(getRes.status).toBe(200);
-      expect(getRes.body.data.length).toBe(3);
-
-      // Update machine
+      // Update machine blocked
       const updateRes = await request(app)
-        .put(`/api/manufacturer/machinery/${newMachineId}`)
+        .put(`/api/manufacturer/machinery/${existingMachineId}`)
         .set('Authorization', `Bearer ${manufacturerToken}`)
         .send({ quantity: 3, description: 'Updated CNC machine description' });
 
-      expect(updateRes.status).toBe(200);
-      expect(updateRes.body.data.quantity).toBe(3);
+      expect(updateRes.status).toBe(403);
 
-      // Delete machine
+      // Delete machine blocked
       const delRes = await request(app)
-        .delete(`/api/manufacturer/machinery/${newMachineId}`)
+        .delete(`/api/manufacturer/machinery/${existingMachineId}`)
         .set('Authorization', `Bearer ${manufacturerToken}`);
 
-      expect(delRes.status).toBe(200);
-      expect(delRes.body.data.length).toBe(2);
+      expect(delRes.status).toBe(403);
     });
 
     // Stone Varieties

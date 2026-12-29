@@ -240,7 +240,7 @@ describe('Mining Profile & Business Module (Phase 1)', () => {
   // 4. MINING MACHINERY MANAGEMENT
   // ==========================================
   describe('Mining Machinery Management', () => {
-    test('POST /api/mining/machinery should add new mining equipment with operational status', async () => {
+    test('POST /api/mining/machinery should reject vendor additions with 403', async () => {
       const res = await request(app)
         .post('/api/mining/machinery')
         .set('Authorization', `Bearer ${miningToken}`)
@@ -252,10 +252,8 @@ describe('Mining Profile & Business Module (Phase 1)', () => {
           operational_status: 'Operational'
         });
 
-      expect(res.statusCode).toBe(201);
-      expect(res.body.success).toBe(true);
-      expect(res.body.data.machine_name).toBe('Heavy Mining Loader');
-      expect(res.body.data.operational_status).toBe('Operational');
+      expect(res.statusCode).toBe(403);
+      expect(res.body.success).toBe(false);
     });
 
     test('GET /api/mining/machinery should list all machinery', async () => {
@@ -268,7 +266,7 @@ describe('Mining Profile & Business Module (Phase 1)', () => {
       expect(res.body.data.length).toBeGreaterThanOrEqual(2);
     });
 
-    test('PUT /api/mining/machinery/:id should update equipment details', async () => {
+    test('PUT /api/mining/machinery/:id should reject vendor updates with 403', async () => {
       const machineId = miningProfile.machines[0]._id;
       const res = await request(app)
         .put(`/api/mining/machinery/${machineId}`)
@@ -278,20 +276,18 @@ describe('Mining Profile & Business Module (Phase 1)', () => {
           quantity: 5
         });
 
-      expect(res.statusCode).toBe(200);
-      expect(res.body.success).toBe(true);
-      expect(res.body.data.operational_status).toBe('Maintenance');
-      expect(res.body.data.quantity).toBe(5);
+      expect(res.statusCode).toBe(403);
+      expect(res.body.success).toBe(false);
     });
 
-    test('DELETE /api/mining/machinery/:id should delete equipment record', async () => {
+    test('DELETE /api/mining/machinery/:id should reject vendor deletions with 403', async () => {
       const machineId = miningProfile.machines[0]._id;
       const res = await request(app)
         .delete(`/api/mining/machinery/${machineId}`)
         .set('Authorization', `Bearer ${miningToken}`);
 
-      expect(res.statusCode).toBe(200);
-      expect(res.body.success).toBe(true);
+      expect(res.statusCode).toBe(403);
+      expect(res.body.success).toBe(false);
     });
   });
 

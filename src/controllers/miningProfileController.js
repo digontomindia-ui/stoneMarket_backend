@@ -483,73 +483,19 @@ exports.getMachinery = async (req, res, next) => {
   }
 };
 
+const MACHINERY_READ_ONLY_MSG =
+  'Machinery can only be added during registration or managed by admin';
+
 exports.addMachinery = async (req, res, next) => {
-  try {
-    const profile = await getMiningProfile(req.user.id);
-    if (!profile) return errorResponse(res, 'Mining profile not found', null, 404);
-
-    const {
-      machine_name,
-      quantity = 1,
-      description = '',
-      category = 'Excavation',
-      operational_status = 'Operational',
-      image = ''
-    } = req.body;
-
-    const newMachine = {
-      machine_name,
-      quantity,
-      description,
-      category,
-      operational_status,
-      image
-    };
-
-    profile.machines.push(newMachine);
-    await profile.save();
-
-    return successResponse(res, 'Mining machinery added successfully', profile.machines[profile.machines.length - 1], 201);
-  } catch (err) {
-    next(err);
-  }
+  return errorResponse(res, MACHINERY_READ_ONLY_MSG, null, 403);
 };
 
 exports.updateMachinery = async (req, res, next) => {
-  try {
-    const profile = await getMiningProfile(req.user.id);
-    if (!profile) return errorResponse(res, 'Mining profile not found', null, 404);
-
-    const machine = profile.machines.id(req.params.id);
-    if (!machine) return errorResponse(res, 'Machinery equipment not found', null, 404);
-
-    const allowed = ['machine_name', 'quantity', 'description', 'category', 'operational_status', 'image'];
-    allowed.forEach(f => {
-      if (req.body[f] !== undefined) machine[f] = req.body[f];
-    });
-
-    await profile.save();
-    return successResponse(res, 'Machinery equipment updated successfully', machine);
-  } catch (err) {
-    next(err);
-  }
+  return errorResponse(res, MACHINERY_READ_ONLY_MSG, null, 403);
 };
 
 exports.deleteMachinery = async (req, res, next) => {
-  try {
-    const profile = await getMiningProfile(req.user.id);
-    if (!profile) return errorResponse(res, 'Mining profile not found', null, 404);
-
-    const machine = profile.machines.id(req.params.id);
-    if (!machine) return errorResponse(res, 'Machinery equipment not found', null, 404);
-
-    profile.machines.pull(req.params.id);
-    await profile.save();
-
-    return successResponse(res, 'Machinery equipment removed successfully');
-  } catch (err) {
-    next(err);
-  }
+  return errorResponse(res, MACHINERY_READ_ONLY_MSG, null, 403);
 };
 
 // Stone Varieties Management
