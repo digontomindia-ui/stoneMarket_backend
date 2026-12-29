@@ -754,6 +754,48 @@ describe('Manufacturer Profile Module (Phase 1)', () => {
   // ==========================================
   // 8. SECURITY & AUTHORIZATION
   // ==========================================
+  describe('Logo and owner photo stay separate', () => {
+    const LOGO = 'https://cdn.example.com/logo.png';
+    const OWNER = 'https://cdn.example.com/owner.png';
+    const publicProfile = async () =>
+      (await request(app).get(`/api/manufacturers/${manufacturerProfile._id}`)).body.data;
+
+    beforeEach(async () => {
+      manufacturerProfile.status = 'active';
+      manufacturerProfile.logo = undefined;
+      manufacturerProfile.owners[0].photo = OWNER;
+      await manufacturerProfile.save();
+    });
+
+    it('should not expose the owner photo as the company logo', async () => {
+      const data = await publicProfile();
+      expect(data.company.logo).toBeNull();
+      expect(data.owners[0].photo).toBe(OWNER);
+    });
+
+    it('should leave the owner photo untouched when the logo changes', async () => {
+      const res = await request(app)
+        .put('/api/manufacturer/profile')
+        .set('Authorization', `Bearer ${manufacturerToken}`)
+        .send({ logo: LOGO });
+      expect(res.status).toBe(200);
+
+      const data = await publicProfile();
+      expect(data.company.logo).toBe(LOGO);
+      expect(data.owners[0].photo).toBe(OWNER);
+    });
+
+    it('should clear only the owner photo when an empty photo is sent', async () => {
+      const res = await request(app)
+        .put(`/api/manufacturer/contacts/${manufacturerProfile.owners[0]._id}`)
+        .set('Authorization', `Bearer ${manufacturerToken}`)
+        .send({ photo: '' });
+      expect(res.status).toBe(200);
+      expect(res.body.data.photo).toBe('');
+      expect(res.body.data.designation).toBe('Managing Director');
+    });
+  });
+
   describe('Security & Authorization', () => {
     it('should reject unauthenticated request with 401', async () => {
       const res = await request(app).get('/api/manufacturer/dashboard');

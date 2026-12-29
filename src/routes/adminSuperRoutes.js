@@ -1077,7 +1077,7 @@ router.put('/businesses/:id', async (req, res) => {
       {
         $set: {
           businessName: updated.company_name,
-          logo: updated.logo || updated.owners?.[0]?.photo || null,
+          logo: updated.logo || null,
           coverImage: updated.cover_image || null,
           status: updated.status === 'active' ? 'active' : 'pending'
         }

@@ -670,7 +670,8 @@ exports.updateContact = async (req, res, next) => {
 
     if (req.file) {
       contact.photo = req.file.location || `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`;
-    } else if (req.body.photo) {
+    } else if (req.body.photo !== undefined) {
+      // An empty string clears the photo
       contact.photo = req.body.photo;
     }
 

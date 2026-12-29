@@ -668,6 +668,9 @@ exports.updateContact = async (req, res, next) => {
 
     if (req.file) {
       contact.photo = req.file.path || req.file.location;
+    } else if (req.body.photo !== undefined) {
+      // An empty string clears the photo
+      contact.photo = req.body.photo;
     }
 
     await profile.save();

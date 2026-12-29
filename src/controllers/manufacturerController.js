@@ -236,7 +236,7 @@ exports.getManufacturerProfile = async (req, res, next) => {
       id: profile._id,
       company: {
         name: profile.company_name,
-        logo: profile.logo || owners[0]?.photo || null,
+        logo: profile.logo || null,
         cover_image: profile.cover_image || coverImages[0] || null,
         cover_images: coverImages,
         gallery_photos: profile.gallery_photos || [],

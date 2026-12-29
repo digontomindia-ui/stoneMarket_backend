@@ -181,7 +181,7 @@ exports.getFeed = async (req, res, next) => {
           type: bp.business_type || 'brazing_service',
           vendor_type: bp.business_type || 'brazing_service',
           verified: bp.is_verified || false,
-          logo: bp.logo || owners[0]?.photo || null,
+          logo: bp.logo || null,
           cover_image: bp.cover_image || null,
           owners,
           contact: {
