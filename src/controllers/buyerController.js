@@ -424,7 +424,9 @@ exports.getBuyerProfile = async (req, res, next) => {
       })),
       contact: {
         phone: buyer.owners?.[0]?.phone || buyer.phone || null,
-        whatsapp: buyer.owners?.[0]?.whatsapp || buyer.owners?.[0]?.phone || buyer.phone || null
+        whatsapp: buyer.owners?.[0]?.whatsapp || buyer.owners?.[0]?.phone || buyer.phone || null,
+        email: buyer.email || null,
+        website: buyer.website || null
       },
       statistics: {
         requirement_count: totalRequirementsCount,

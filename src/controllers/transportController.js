@@ -857,6 +857,8 @@ exports.getProviderProfile = async (req, res, next) => {
       id: provider._id,
       company: {
         name: provider.company_name,
+        email: provider.email || null,
+        website: provider.website || null,
         logo: provider.logo || provider.owners?.[0]?.photo || null,
         cover_image: provider.cover_image || unifiedCoverImages[0] || null,
         cover_images: unifiedCoverImages,

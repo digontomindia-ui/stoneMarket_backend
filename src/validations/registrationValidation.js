@@ -4,7 +4,9 @@ const commonStep1 = {
   company_name: Joi.string().required(),
   gst_number: Joi.string().pattern(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/).optional(),
   established_year: Joi.number().min(1800).max(new Date().getFullYear()).required(),
-  company_details: Joi.string().allow('', null)
+  company_details: Joi.string().allow('', null),
+  email: Joi.string().trim().email({ tlds: { allow: false } }).allow('', null).optional(),
+  website: Joi.string().trim().allow('', null).optional()
 };
 
 const commonOwnerSchema = Joi.object({
@@ -70,6 +72,8 @@ exports.showroomStep1 = Joi.object({
   gst_number: commonStep1.gst_number,
   established_year: commonStep1.established_year,
   company_details: commonStep1.company_details,
+  email: commonStep1.email,
+  website: commonStep1.website,
   granite_colors: Joi.array().items(Joi.string()).min(1).required(),
 });
 

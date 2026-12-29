@@ -226,7 +226,9 @@ exports.getShowroomProfile = async (req, res, next) => {
       })),
       contact: {
         phone: profile.owners?.[0]?.phone || null,
-        whatsapp: profile.owners?.[0]?.whatsapp || profile.owners?.[0]?.phone || null
+        whatsapp: profile.owners?.[0]?.whatsapp || profile.owners?.[0]?.phone || null,
+        email: profile.email || null,
+        website: profile.website || null
       },
       working_hours: profile.working_hours || {},
       categories: profile.showroom_product_types || [],

@@ -250,6 +250,8 @@ exports.getManufacturerProfile = async (req, res, next) => {
         gst_number: profile.gst_number,
         iec_number: profile.iec_number,
         ec_number: profile.ec_number,
+        email: profile.email || null,
+        website: profile.website || null,
         state: profile.address?.state,
         district: profile.address?.district,
         area: profile.address?.area,

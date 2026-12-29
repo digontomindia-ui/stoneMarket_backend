@@ -127,6 +127,8 @@ exports.submitRegistration = async (req, res, next) => {
       // Step 1 mapping
       company_name: step1.company_name || step1.showroom_name,
       gst_number: step1.gst_number,
+      email: step1.email ? String(step1.email).trim() : undefined,
+      website: step1.website ? String(step1.website).trim() : undefined,
       established_year: step1.established_year,
       company_details: step1.company_details,
       granite_colors: step1.granite_colors,

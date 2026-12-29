@@ -225,7 +225,9 @@ exports.getTraderProfile = async (req, res, next) => {
       },
       contact: {
         phone: profile.owners?.[0]?.phone,
-        whatsapp: profile.owners?.[0]?.whatsapp
+        whatsapp: profile.owners?.[0]?.whatsapp,
+        email: profile.email || null,
+        website: profile.website || null
       },
       contacts: profile.owners?.map(o => ({
         name: o.name,
