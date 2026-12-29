@@ -10,6 +10,9 @@ const QuoteRequest = require('../models/QuoteRequest');
 const QuoteResponse = require('../models/QuoteResponse');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
 
+const isOwnerDesignation = (designation = '') =>
+  /owner|director|proprietor|partner|founder|\bmd\b|\bceo\b/i.test(String(designation));
+
 // Helper to sanitize phone for WhatsApp link
 const formatWhatsAppUrl = (phone) => {
   if (!phone) return null;
@@ -918,20 +921,80 @@ exports.getProviderProfile = async (req, res, next) => {
     const isOwner = req.user && req.user.id === provider.userId.toString();
     const isAdmin = req.user && req.user.role === 'admin';
 
-    // 1. Authorized Contacts
-    const contacts = (provider.owners || []).map(o => ({
-      name: o.name,
-      designation: o.designation || 'Transport Coordinator',
-      phone: o.phone,
-      whatsapp: o.whatsapp || o.phone,
-      whatsapp_url: formatWhatsAppUrl(o.whatsapp || o.phone),
-      photo: o.photo
-    }));
-
-    // 2. Fleet information
+    // 1. Fleet information (fetched first so driver contacts can be derived)
     const vehicles = await TransportVehicle.find({ providerId: provider._id, is_active: true })
       .populate('vehicleTypeId', 'name configuration icon')
       .lean();
+
+    // 2. Authorized Contacts — for public/customer views, show driver details instead of owner names
+    let contacts;
+    if (isOwner || isAdmin) {
+      contacts = (provider.owners || []).map(o => ({
+        name: o.name,
+        designation: o.designation || 'Driver',
+        phone: o.phone,
+        whatsapp: o.whatsapp || o.phone,
+        whatsapp_url: formatWhatsAppUrl(o.whatsapp || o.phone),
+        photo: o.photo || null
+      }));
+    } else {
+      const seenDrivers = new Set();
+      const driverContacts = [];
+
+      // Priority 1: Drivers attached to active vehicles
+      for (const v of vehicles) {
+        const dName = (v.driver_name || '').trim();
+        const dPhone = (v.driver_phone || '').trim();
+        if (!dName) continue;
+        const key = `${dName.toLowerCase()}::${dPhone}`;
+        if (seenDrivers.has(key)) continue;
+        seenDrivers.add(key);
+        const resolvedPhone = dPhone || provider.owners?.[0]?.phone || null;
+        const resolvedWa = dPhone || provider.owners?.[0]?.whatsapp || resolvedPhone;
+        driverContacts.push({
+          name: dName,
+          designation: 'Driver',
+          phone: resolvedPhone,
+          whatsapp: resolvedWa,
+          whatsapp_url: formatWhatsAppUrl(resolvedWa),
+          photo: null
+        });
+      }
+
+      // Priority 2: Driver/non-owner contacts saved in profile contacts
+      for (const o of (provider.owners || [])) {
+        const oName = (o.name || '').trim();
+        const oPhone = (o.phone || '').trim();
+        if (!oName || isOwnerDesignation(o.designation)) continue;
+        const key = `${oName.toLowerCase()}::${oPhone}`;
+        if (seenDrivers.has(key)) continue;
+        seenDrivers.add(key);
+        driverContacts.push({
+          name: oName,
+          designation: o.designation || 'Driver',
+          phone: o.phone,
+          whatsapp: o.whatsapp || o.phone,
+          whatsapp_url: formatWhatsAppUrl(o.whatsapp || o.phone),
+          photo: o.photo || null
+        });
+      }
+
+      // Fallback: Never leak owner name, but preserve phone/WhatsApp reachability
+      if (driverContacts.length === 0 && (provider.owners?.length > 0 || provider.phone)) {
+        const fallbackPhone = provider.owners?.[0]?.phone || provider.phone || null;
+        const fallbackWhatsapp = provider.owners?.[0]?.whatsapp || fallbackPhone;
+        driverContacts.push({
+          name: 'Driver Contact',
+          designation: 'Driver',
+          phone: fallbackPhone,
+          whatsapp: fallbackWhatsapp,
+          whatsapp_url: formatWhatsAppUrl(fallbackWhatsapp),
+          photo: null
+        });
+      }
+
+      contacts = driverContacts;
+    }
 
     const fleet = vehicles.map(v => ({
       id: v._id,
@@ -944,6 +1007,8 @@ exports.getProviderProfile = async (req, res, next) => {
       expected_availability_time: v.expected_available_time,
       registration_number_masked: isOwner || isAdmin ? v.registration_number : v.registration_number.replace(/^([A-Z0-9]{4}).*([A-Z0-9]{2})$/, '$1****$2'),
       image: v.images?.[0] || null,
+      driver_name: v.driver_name || null,
+      driver_phone: v.driver_phone || null,
       from_state: v.from_state || null,
       from_district: v.from_district || null,
       to_state: v.to_state || null,

@@ -43,15 +43,66 @@ exports.getBusinessProfile = async (req, res, next) => {
       }
     }
 
-    const owners = (profile.owners || []).map(o => ({
-      _id: o._id,
-      name: o.name,
-      designation: o.designation,
-      phone: o.phone,
-      whatsapp: o.whatsapp,
-      photo: o.photo,
-      is_primary: o.is_primary
-    }));
+    const isTransport = ['transport_national', 'transport_local'].includes(profile.business_type);
+    const isOwnerDesignation = (d = '') => /owner|director|proprietor|partner|founder|\bmd\b|\bceo\b/i.test(String(d));
+    let owners;
+    if (isTransport) {
+      const driverContacts = (profile.owners || [])
+        .filter(o => o.name && !isOwnerDesignation(o.designation))
+        .map(o => ({
+          _id: o._id,
+          name: o.name,
+          designation: o.designation || 'Driver',
+          phone: o.phone,
+          whatsapp: o.whatsapp,
+          photo: o.photo,
+          is_primary: o.is_primary
+        }));
+      if (driverContacts.length > 0) {
+        owners = driverContacts;
+      } else {
+        const TransportVehicle = require('../models/TransportVehicle');
+        const vehicles = await TransportVehicle.find({ providerId: profile._id, is_active: true }).lean();
+        const vehicleDrivers = [];
+        const seen = new Set();
+        for (const v of vehicles) {
+          const dName = (v.driver_name || '').trim();
+          const dPhone = (v.driver_phone || '').trim();
+          if (!dName || seen.has(`${dName.toLowerCase()}::${dPhone}`)) continue;
+          seen.add(`${dName.toLowerCase()}::${dPhone}`);
+          vehicleDrivers.push({
+            _id: v._id,
+            name: dName,
+            designation: 'Driver',
+            phone: dPhone || profile.owners?.[0]?.phone || null,
+            whatsapp: dPhone || profile.owners?.[0]?.whatsapp || profile.owners?.[0]?.phone || null,
+            photo: null,
+            is_primary: vehicleDrivers.length === 0
+          });
+        }
+        owners = vehicleDrivers.length > 0
+          ? vehicleDrivers
+          : [{
+              _id: profile._id,
+              name: 'Driver Contact',
+              designation: 'Driver',
+              phone: profile.owners?.[0]?.phone || profile.phone || null,
+              whatsapp: profile.owners?.[0]?.whatsapp || profile.owners?.[0]?.phone || profile.phone || null,
+              photo: null,
+              is_primary: true
+            }];
+      }
+    } else {
+      owners = (profile.owners || []).map(o => ({
+        _id: o._id,
+        name: o.name,
+        designation: o.designation,
+        phone: o.phone,
+        whatsapp: o.whatsapp,
+        photo: o.photo,
+        is_primary: o.is_primary
+      }));
+    }
 
     const fallbackPhone = profile.owners?.[0]?.phone || profile.phone || profile.userId?.mobile || profile.userId?.phone || null;
     const fallbackWhatsapp = profile.owners?.[0]?.whatsapp || profile.whatsapp || fallbackPhone;

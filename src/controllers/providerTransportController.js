@@ -113,7 +113,7 @@ exports.addProviderContact = async (req, res, next) => {
     provider.owners = provider.owners || [];
     provider.owners.push({
       name,
-      designation: designation || 'Transport Coordinator',
+      designation: designation || 'Driver',
       phone,
       whatsapp: whatsapp || phone,
       photo,
@@ -198,8 +198,8 @@ exports.createProviderVehicle = async (req, res, next) => {
     const vehicle = await TransportVehicle.create({
       providerId: provider._id,
       vehicleTypeId,
-      driver_name: driver_name || provider.owners?.[0]?.name,
-      driver_phone: driver_phone || provider.owners?.[0]?.phone,
+      driver_name: driver_name || undefined,
+      driver_phone: driver_phone || undefined,
       registration_number,
       vehicle_model,
       payload_capacity,
