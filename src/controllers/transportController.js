@@ -182,6 +182,48 @@ exports.getNationalTransports = async (req, res, next) => {
   }
 };
 
+// Helper: build district lookup maps from Location states
+const loadDistrictIndex = async () => {
+  const states = await Location.find({}, { name: 1, districts: 1 }).lean();
+  const byId = new Map();
+  const byStateAndName = new Map();
+  const byName = new Map();
+  for (const s of states) {
+    const stateName = (s.name || '').trim();
+    const stateKey = stateName.toLowerCase();
+    for (const d of (s.districts || [])) {
+      const id = d._id?.toString();
+      const cityName = (d.name || '').trim();
+      const cityKey = cityName.toLowerCase();
+      if (!id || !cityName) continue;
+      const entry = { city_id: id, city_name: cityName, state_name: stateName };
+      byId.set(id, entry);
+      byStateAndName.set(`${stateKey}::${cityKey}`, entry);
+      if (!byName.has(cityKey)) byName.set(cityKey, entry);
+    }
+  }
+  return { byId, byStateAndName, byName };
+};
+
+const normalizeLocName = (value) => {
+  if (!value) return '';
+  const v = value.toString().trim();
+  if (!v || v.toLowerCase() === 'all districts') return '';
+  return v.toLowerCase();
+};
+
+const matchesCityEntry = (target, districtName, stateName) => {
+  const tCity = normalizeLocName(target.city_name);
+  const tState = normalizeLocName(target.state_name);
+  const dCity = normalizeLocName(districtName);
+  const dState = normalizeLocName(stateName);
+  if (!dCity) return false;
+  const cityMatch = dCity === tCity || dCity.includes(tCity) || tCity.includes(dCity);
+  if (!cityMatch) return false;
+  if (tState && dState && dState !== tState) return false;
+  return true;
+};
+
 // ==========================================
 // 2. NATIONAL TRANSPORT — AREA WISE & DESTINATIONS
 // ==========================================
@@ -193,7 +235,10 @@ exports.getNationalDestinations = async (req, res, next) => {
       return errorResponse(res, 'origin_city_id is required', null, 400);
     }
 
-    // Find routes where origin matches directly OR reverse direction if bidirectional
+    const districtIndex = await loadDistrictIndex();
+    const originEntry = districtIndex.byId.get(origin_city_id.toString()) || null;
+
+    // 1. Routes where origin matches directly OR reverse direction if bidirectional
     const routes = await TransportRoute.find({
       is_active: true,
       $or: [
@@ -202,26 +247,71 @@ exports.getNationalDestinations = async (req, res, next) => {
       ]
     }).lean();
 
+    // Map destKey -> { city_id, city_name, state_name, providerIds: Set }
     const destinationsMap = new Map();
+    const addDestination = (destId, destName, destState, providerId) => {
+      if (!destName || !providerId) return;
+      const key = destId || `${(destState || '').toLowerCase()}::${destName.toLowerCase()}`;
+      if (!destinationsMap.has(key)) {
+        destinationsMap.set(key, {
+          city_id: destId || key,
+          city_name: destName,
+          state_name: destState || '',
+          providerIds: new Set([providerId.toString()])
+        });
+      } else {
+        destinationsMap.get(key).providerIds.add(providerId.toString());
+      }
+    };
+
     for (const r of routes) {
       const isOrigin = r.origin_city_id.toString() === origin_city_id.toString();
       const destId = isOrigin ? r.destination_city_id.toString() : r.origin_city_id.toString();
       const destName = isOrigin ? r.destination_city_name : r.origin_city_name;
       const destState = isOrigin ? r.destination_state_name : r.origin_state_name;
+      addDestination(destId, destName, destState, r.providerId);
+    }
 
-      if (!destinationsMap.has(destId)) {
-        destinationsMap.set(destId, {
-          city_id: destId,
-          city_name: destName,
-          state_name: destState,
-          provider_count: 1
-        });
-      } else {
-        destinationsMap.get(destId).provider_count += 1;
+    // 2. Also include active TransportVehicles with from/to route fields
+    if (originEntry) {
+      const vehicles = await TransportVehicle.find({
+        is_active: true,
+        $or: [
+          { from_district: { $exists: true, $ne: '' } },
+          { to_district: { $exists: true, $ne: '' } }
+        ]
+      }, { providerId: 1, from_state: 1, from_district: 1, to_state: 1, to_district: 1 }).lean();
+
+      for (const v of vehicles) {
+        const isFrom = matchesCityEntry(originEntry, v.from_district, v.from_state);
+        const isTo = matchesCityEntry(originEntry, v.to_district, v.to_state);
+        if (!isFrom && !isTo) continue;
+
+        const targetDistrict = isFrom ? (v.to_district || '').trim() : (v.from_district || '').trim();
+        const targetState = isFrom ? (v.to_state || '').trim() : (v.from_state || '').trim();
+        if (!normalizeLocName(targetDistrict)) continue;
+
+        const lookupKey = `${targetState.toLowerCase()}::${targetDistrict.toLowerCase()}`;
+        const matchedLoc = districtIndex.byStateAndName.get(lookupKey)
+          || districtIndex.byName.get(targetDistrict.toLowerCase())
+          || null;
+
+        addDestination(
+          matchedLoc ? matchedLoc.city_id : null,
+          matchedLoc ? matchedLoc.city_name : targetDistrict,
+          matchedLoc ? matchedLoc.state_name : targetState,
+          v.providerId
+        );
       }
     }
 
-    const destinations = Array.from(destinationsMap.values());
+    const destinations = Array.from(destinationsMap.values()).map(d => ({
+      city_id: d.city_id,
+      city_name: d.city_name,
+      state_name: d.state_name,
+      provider_count: d.providerIds.size
+    }));
+
     return res.status(200).json({
       success: true,
       message: 'Supported destinations retrieved successfully.',
@@ -253,26 +343,74 @@ exports.getNationalAreaWise = async (req, res, next) => {
 
     if (origin_city_id && destination_city_id) {
       hasRouteQuery = true;
-      const routes = await TransportRoute.find({
-        is_active: true,
-        $or: [
-          { origin_city_id, destination_city_id },
-          { origin_city_id: destination_city_id, destination_city_id: origin_city_id, directionality: 'bidirectional' }
-        ]
-      }).lean();
+      const [routes, districtIndex] = await Promise.all([
+        TransportRoute.find({
+          is_active: true,
+          $or: [
+            { origin_city_id, destination_city_id },
+            { origin_city_id: destination_city_id, destination_city_id: origin_city_id, directionality: 'bidirectional' }
+          ]
+        }).lean(),
+        loadDistrictIndex()
+      ]);
 
       routes.forEach(r => providerIds.add(r.providerId.toString()));
+
+      const originEntry = districtIndex.byId.get(origin_city_id.toString());
+      const destEntry = districtIndex.byId.get(destination_city_id.toString());
+      if (originEntry && destEntry) {
+        const vehicles = await TransportVehicle.find({
+          is_active: true,
+          $or: [
+            { from_district: { $exists: true, $ne: '' } },
+            { to_district: { $exists: true, $ne: '' } }
+          ]
+        }, { providerId: 1, from_state: 1, from_district: 1, to_state: 1, to_district: 1 }).lean();
+
+        for (const v of vehicles) {
+          const forwardMatch = matchesCityEntry(originEntry, v.from_district, v.from_state)
+            && matchesCityEntry(destEntry, v.to_district, v.to_state);
+          const reverseMatch = matchesCityEntry(destEntry, v.from_district, v.from_state)
+            && matchesCityEntry(originEntry, v.to_district, v.to_state);
+          if (forwardMatch || reverseMatch) {
+            providerIds.add(v.providerId.toString());
+          }
+        }
+      }
     } else if (origin_city_id) {
       hasRouteQuery = true;
-      const routes = await TransportRoute.find({
-        is_active: true,
-        $or: [
-          { origin_city_id },
-          { destination_city_id: origin_city_id, directionality: 'bidirectional' }
-        ]
-      }).lean();
+      const [routes, districtIndex] = await Promise.all([
+        TransportRoute.find({
+          is_active: true,
+          $or: [
+            { origin_city_id },
+            { destination_city_id: origin_city_id, directionality: 'bidirectional' }
+          ]
+        }).lean(),
+        loadDistrictIndex()
+      ]);
 
       routes.forEach(r => providerIds.add(r.providerId.toString()));
+
+      const originEntry = districtIndex.byId.get(origin_city_id.toString());
+      if (originEntry) {
+        const vehicles = await TransportVehicle.find({
+          is_active: true,
+          $or: [
+            { from_district: { $exists: true, $ne: '' } },
+            { to_district: { $exists: true, $ne: '' } }
+          ]
+        }, { providerId: 1, from_state: 1, from_district: 1, to_state: 1, to_district: 1 }).lean();
+
+        for (const v of vehicles) {
+          if (
+            matchesCityEntry(originEntry, v.from_district, v.from_state)
+            || matchesCityEntry(originEntry, v.to_district, v.to_state)
+          ) {
+            providerIds.add(v.providerId.toString());
+          }
+        }
+      }
     }
 
     let query = {
