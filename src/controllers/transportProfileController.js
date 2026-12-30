@@ -5,6 +5,12 @@ const Inquiry = require('../models/Inquiry');
 const QuoteRequest = require('../models/QuoteRequest');
 const AnalyticsEvent = require('../models/AnalyticsEvent');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
+const {
+  VEHICLE_FIELDS,
+  resolveLiveStatus,
+  publicLiveStatus,
+  liveStatusFromVehicleSwitch
+} = require('../utils/liveStatus');
 
 // ==========================================
 // INTERNAL HELPERS
@@ -588,6 +594,7 @@ async function updateVehicle(req, res) {
       return errorResponse(res, 'Vehicle not found or access denied', null, 404);
     }
 
+    const previousAvailability = vehicle.availability_status;
     Object.keys(req.body).forEach(key => {
       vehicle[key] = req.body[key];
     });
@@ -597,6 +604,9 @@ async function updateVehicle(req, res) {
     }
 
     await vehicle.save();
+    if (vehicle.availability_status !== previousAvailability) {
+      await syncLiveStatusFromVehicle(profile, vehicle);
+    }
 
     // Synchronize local transport profile if local
     if (profile.transport_category === 'local') {
@@ -609,6 +619,65 @@ async function updateVehicle(req, res) {
     }
 
     return successResponse(res, 'Vehicle updated successfully', { vehicle });
+  } catch (error) {
+    return errorResponse(res, error.message, null, 500);
+  }
+}
+
+// Older app versions only have the vehicle switch; keep the driver's status in step.
+async function syncLiveStatusFromVehicle(profile, vehicle) {
+  if (profile.business_type !== 'transport_local') return;
+  await BusinessProfile.updateOne(
+    { _id: profile._id },
+    { $set: { live_status: liveStatusFromVehicleSwitch(vehicle.availability_status) } }
+  );
+}
+
+async function getLiveStatus(req, res) {
+  try {
+    const userId = req.user.userId || req.user.id || req.user._id;
+    const profile = await BusinessProfile.findOne({ userId, business_type: 'transport_local' })
+      .select('+live_status')
+      .lean();
+    if (!profile) return errorResponse(res, 'Local transport profile not found', null, 404);
+
+    const vehicle = await TransportVehicle.findOne({ providerId: profile._id }).lean();
+    const resolved = resolveLiveStatus(profile.live_status, vehicle);
+    return successResponse(res, 'Live status retrieved', {
+      ...publicLiveStatus(resolved),
+      has_location: !!resolved.coords
+    });
+  } catch (error) {
+    return errorResponse(res, error.message, null, 500);
+  }
+}
+
+async function updateLiveStatus(req, res) {
+  try {
+    const userId = req.user.userId || req.user.id || req.user._id;
+    const { status, free_at, latitude, longitude } = req.body;
+
+    const live = { status, updated_at: new Date() };
+    if (status === 'on_trip') live.free_at = free_at;
+    if (status === 'available' && latitude !== undefined) {
+      live.latitude = Number(latitude);
+      live.longitude = Number(longitude);
+    }
+
+    const profile = await BusinessProfile.findOneAndUpdate(
+      { userId, business_type: 'transport_local' },
+      { $set: { live_status: live } },
+      { new: true, runValidators: true }
+    ).select('+live_status');
+    if (!profile) return errorResponse(res, 'Local transport profile not found', null, 404);
+
+    await TransportVehicle.updateMany({ providerId: profile._id }, { $set: VEHICLE_FIELDS[status] });
+
+    const resolved = resolveLiveStatus(profile.live_status);
+    return successResponse(res, 'Live status updated', {
+      ...publicLiveStatus(resolved),
+      has_location: !!resolved.coords
+    });
   } catch (error) {
     return errorResponse(res, error.message, null, 500);
   }
@@ -630,6 +699,7 @@ async function updateVehicleAvailability(req, res) {
     if (is_active !== undefined) vehicle.is_active = is_active;
 
     await vehicle.save();
+    await syncLiveStatusFromVehicle(profile, vehicle);
 
     return successResponse(res, 'Vehicle availability updated successfully', {
       vehicle_id: vehicle._id,
@@ -1143,6 +1213,8 @@ module.exports = {
   getVehicleById,
   updateVehicle,
   updateVehicleAvailability,
+  getLiveStatus,
+  updateLiveStatus,
   deleteVehicle,
   getContacts,
   addContact,

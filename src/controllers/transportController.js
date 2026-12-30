@@ -10,6 +10,7 @@ const QuoteRequest = require('../models/QuoteRequest');
 const QuoteResponse = require('../models/QuoteResponse');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
 const { getNationalOwnerContacts } = require('../utils/transportContacts');
+const { resolveLiveStatus, publicLiveStatus } = require('../utils/liveStatus');
 
 const isOwnerDesignation = (designation = '') =>
   /owner|director|proprietor|partner|founder|\bmd\b|\bceo\b/i.test(String(designation));
@@ -633,17 +634,7 @@ exports.getLocalNearby = async (req, res, next) => {
     const skip = (parseInt(page) - 1) * limit;
     const radiusNum = parseFloat(radius_km);
 
-    let vehicleQuery = {
-      is_active: true,
-      service_type: { $in: ['local', 'both'] }
-    };
-
-    if (availability && availability !== 'all') {
-      vehicleQuery.availability_status = availability;
-    } else if (!availability || availability === 'all') {
-      // Only show vehicles that are actively toggled ON ('available_now')
-      vehicleQuery.availability_status = 'available_now';
-    }
+    const vehicleQuery = { service_type: { $in: ['local', 'both'] } };
 
     if (capacity_min) {
       vehicleQuery.payload_capacity = { ...vehicleQuery.payload_capacity, $gte: parseFloat(capacity_min) };
@@ -668,8 +659,6 @@ exports.getLocalNearby = async (req, res, next) => {
     let parsedLon = parseFloat(longitude);
     let hasCoords = !isNaN(parsedLat) && !isNaN(parsedLon);
 
-    let vehicles = [];
-
     const stripLargeBase64 = (val) =>
       typeof val === 'string' && val.startsWith('data:image/') && val.length > 10000
         ? null
@@ -681,156 +670,152 @@ exports.getLocalNearby = async (req, res, next) => {
       distName = locWithDist?.districts?.find(d => d._id.toString() === city_id.toString())?.name || null;
     }
 
-    if (distName) {
-      vehicleQuery.city_name = { $regex: new RegExp(distName, 'i') };
-      vehicles = await TransportVehicle.find(vehicleQuery)
-        .populate('providerId', 'company_name logo cover_image is_verified verification_status owners address')
+    const providerFields = 'business_type status company_name logo cover_image is_verified verification_status owners address live_status';
+    const [matchedVehicles, listedVehicles, localProfiles] = await Promise.all([
+      TransportVehicle.find(vehicleQuery)
+        .populate('providerId', providerFields)
         .populate('vehicleTypeId', 'name configuration icon')
-        .lean();
-    } else if (hasCoords) {
-      // Use geospatial query or fallback computation
-      try {
-        vehicles = await TransportVehicle.find({
-          ...vehicleQuery,
-          location: {
-            $nearSphere: {
-              $geometry: {
-                type: 'Point',
-                coordinates: [parsedLon, parsedLat]
-              },
-              $maxDistance: radiusNum * 1000 // Convert km to meters
-            }
-          }
-        })
-          .populate('providerId', 'company_name logo cover_image is_verified verification_status owners address')
-          .populate('vehicleTypeId', 'name configuration icon')
-          .lean();
-      } catch (geoErr) {
-        // Fallback to in-memory distance calculation if index building or geo fails
-        const allVehicles = await TransportVehicle.find(vehicleQuery)
-          .populate('providerId', 'company_name logo cover_image is_verified verification_status owners address')
-          .populate('vehicleTypeId', 'name configuration icon')
-          .lean();
+        .lean(),
+      // Providers with a vehicle that this search filtered out must not reappear without it.
+      // An inactive vehicle still marked available was deleted, so it does not count.
+      TransportVehicle.distinct('providerId', {
+        $or: [{ is_active: true }, { availability_status: { $ne: 'available_now' } }]
+      }),
+      BusinessProfile.find({ business_type: 'transport_local', status: 'active' })
+        .select('+live_status')
+        .lean()
+    ]);
 
-        vehicles = allVehicles.filter(v => {
-          if (!v.location || !v.location.coordinates) return false;
-          const [vLon, vLat] = v.location.coordinates;
-          const dist = calculateHaversineDistanceKm(parsedLat, parsedLon, vLat, vLon);
-          return dist <= radiusNum;
-        });
+    const inSelectedCity = (...names) =>
+      names.some(name => (name || '').toLowerCase().includes(distName.toLowerCase()));
+
+    // Availability, distance and position filtering shared by both kinds of result.
+    // Returns null when the driver must not be listed.
+    const describe = (provider, vehicle = null) => {
+      const live = resolveLiveStatus(provider.live_status, vehicle);
+      if (live.state === 'off_duty') return null;
+
+      const distanceTo = (lat, lon) =>
+        calculateHaversineDistanceKm(parsedLat, parsedLon, Number(lat), Number(lon));
+      const liveDistance = hasCoords && live.coords
+        ? distanceTo(live.coords.latitude, live.coords.longitude)
+        : null;
+
+      if (distName) {
+        if (!inSelectedCity(vehicle?.city_name, provider.address?.district)) return null;
+      } else if (hasCoords) {
+        const { latitude: baseLat, longitude: baseLon } = provider.address || {};
+        const searchDistance = liveDistance
+          ?? (baseLat != null && baseLon != null ? distanceTo(baseLat, baseLon) : null);
+        if (searchDistance != null && searchDistance > radiusNum) return null;
       }
-    } else {
-      vehicles = await TransportVehicle.find(vehicleQuery)
-        .populate('providerId', 'company_name logo cover_image is_verified verification_status owners address')
-        .populate('vehicleTypeId', 'name configuration icon')
-        .lean();
-    }
 
-    const vehicleItems = vehicles.map(v => {
-      let dist = null;
-      if (hasCoords) {
-        const coords = v.location?.coordinates;
-        if (Array.isArray(coords) && coords.length === 2 && (coords[0] !== 0 || coords[1] !== 0)) {
-          dist = calculateHaversineDistanceKm(parsedLat, parsedLon, coords[1], coords[0]);
-        } else if (v.providerId?.address?.latitude != null && v.providerId?.address?.longitude != null) {
-          const pLat = Number(v.providerId.address.latitude);
-          const pLon = Number(v.providerId.address.longitude);
-          if (Number.isFinite(pLat) && Number.isFinite(pLon) && (pLat !== 0 || pLon !== 0)) {
-            dist = calculateHaversineDistanceKm(parsedLat, parsedLon, pLat, pLon);
-          }
+      const onTrip = live.state === 'on_trip';
+      return {
+        rank: live.rank,
+        fields: {
+          // 'unconfirmed' stays 'available_now' here so older app versions still list it
+          availability_status: onTrip ? 'in_service' : 'available_now',
+          expected_availability_time: onTrip
+            ? 'On trip'
+            : (live.state === 'active' ? 'Available now' : 'Call to confirm'),
+          live_status: publicLiveStatus(live),
+          // Only a fresh position from the driver counts; never the registered address
+          distance_km: liveDistance
         }
-      }
+      };
+    };
 
-      const driverPhone = v.driver_phone || v.providerId?.owners?.[0]?.phone || null;
+    const results = [];
 
+    for (const v of matchedVehicles) {
+      const provider = v.providerId;
+      if (!provider || provider.status !== 'active') continue;
+      if (!v.is_active && v.availability_status === 'available_now') continue;
+      const described = describe(provider, v);
+      if (!described) continue;
+
+      const driverPhone = v.driver_phone || provider.owners?.[0]?.phone || null;
       // Mask registration number for public privacy
       const maskedReg = v.registration_number ? v.registration_number.replace(/^([A-Z0-9]{4}).*([A-Z0-9]{2})$/, '$1****$2') : 'RJ14****01';
 
-      return {
-        id: v._id,
-        vehicle_id: v._id,
-        provider_id: v.providerId?._id || null,
-        provider_logo: stripLargeBase64(v.providerId?.logo || null),
-        driver_name: v.driver_name || v.providerId?.company_name || 'Verified Driver',
-        provider_name: v.providerId?.company_name || 'Local Transport Service',
-        vehicle_type: v.vehicleTypeId?.name || v.vehicle_name || 'Local Truck',
-        configuration: v.vehicleTypeId?.configuration || 'Commercial',
-        registration_number_masked: maskedReg,
-        payload_capacity: v.payload_capacity,
-        capacity_unit: v.capacity_unit,
-        availability_status: v.availability_status,
-        expected_availability_time: v.expected_available_time || (v.availability_status === 'available_now' ? 'Available now' : 'Unavailable'),
-        distance_km: dist,
-        city: v.city_name || v.providerId?.address?.district,
-        state: v.state_name || v.providerId?.address?.state,
-        image: stripLargeBase64(v.images?.[0] || v.providerId?.logo || null),
-        is_verified: v.providerId?.is_verified || v.providerId?.verification_status === 'approved',
-        contact_actions: {
-          phone: driverPhone,
-          whatsapp: driverPhone,
-          whatsapp_url: formatWhatsAppUrl(driverPhone)
+      results.push({
+        rank: described.rank,
+        item: {
+          id: v._id,
+          vehicle_id: v._id,
+          provider_id: provider._id,
+          provider_logo: stripLargeBase64(provider.logo || null),
+          driver_name: v.driver_name || provider.company_name || 'Verified Driver',
+          provider_name: provider.company_name || 'Local Transport Service',
+          vehicle_type: v.vehicleTypeId?.name || v.vehicle_name || 'Local Truck',
+          configuration: v.vehicleTypeId?.configuration || 'Commercial',
+          registration_number_masked: maskedReg,
+          payload_capacity: v.payload_capacity,
+          capacity_unit: v.capacity_unit,
+          city: v.city_name || provider.address?.district,
+          state: v.state_name || provider.address?.state,
+          image: stripLargeBase64(v.images?.[0] || provider.logo || null),
+          is_verified: provider.is_verified || provider.verification_status === 'approved',
+          contact_actions: {
+            phone: driverPhone,
+            whatsapp: driverPhone,
+            whatsapp_url: formatWhatsAppUrl(driverPhone)
+          },
+          ...described.fields
         }
-      };
-    });
+      });
+    }
 
     // Also include active transport_local BusinessProfiles that have no TransportVehicle yet
-    // (Providers that have a TransportVehicle with availability_status !== 'available_now' must remain hidden)
-    const allVehicleProviderIds = await TransportVehicle.distinct('providerId', { is_active: true });
-    const seenProviderIds = new Set(
-      [
-        ...vehicleItems.map(i => i.provider_id?.toString()).filter(Boolean),
-        ...allVehicleProviderIds.map(id => id?.toString()).filter(Boolean)
-      ]
-    );
-    const localProfileQuery = {
-      business_type: 'transport_local',
-      status: 'active'
-    };
-    if (distName) {
-      localProfileQuery['address.district'] = { $regex: new RegExp(distName, 'i') };
-    }
-    const localProfiles = await BusinessProfile.find(localProfileQuery).lean();
-    const profileFallbackItems = [];
+    const providersWithVehicle = new Set(listedVehicles.map(id => String(id)));
     for (const p of localProfiles) {
-      if (seenProviderIds.has(p._id.toString())) continue;
-      let dist = null;
-      if (hasCoords && p.address?.latitude != null && p.address?.longitude != null) {
-        dist = calculateHaversineDistanceKm(parsedLat, parsedLon, p.address.latitude, p.address.longitude);
-        if (!distName && dist > radiusNum) continue;
-      }
+      if (providersWithVehicle.has(p._id.toString())) continue;
+      const described = describe(p);
+      if (!described) continue;
+
       const phone = p.owners?.[0]?.phone || null;
       const whatsapp = p.owners?.[0]?.whatsapp || phone;
       const maskedReg = p.vehicle_number
         ? p.vehicle_number.replace(/^([A-Z0-9]{4}).*([A-Z0-9]{2})$/, '$1****$2')
         : '';
-      profileFallbackItems.push({
-        id: p._id,
-        vehicle_id: null,
-        provider_id: p._id,
-        provider_logo: stripLargeBase64(p.logo || null),
-        driver_name: p.company_name || 'Local Transport',
-        provider_name: p.company_name || 'Local Transport',
-        vehicle_type: p.vehicle_name || p.vehicle_type || 'Local Transport',
-        configuration: 'Local Service',
-        registration_number_masked: maskedReg,
-        payload_capacity: p.weight_capacity_ton || 0,
-        capacity_unit: 'Ton',
-        availability_status: 'available_now',
-        expected_availability_time: 'Available now',
-        distance_km: dist,
-        city: p.address?.district || '',
-        state: p.address?.state || '',
-        image: stripLargeBase64(p.cover_image || p.logo || null),
-        is_verified: p.is_verified || p.verification_status === 'approved',
-        contact_actions: {
-          phone,
-          whatsapp,
-          whatsapp_url: formatWhatsAppUrl(whatsapp)
+      results.push({
+        rank: described.rank,
+        item: {
+          id: p._id,
+          vehicle_id: null,
+          provider_id: p._id,
+          provider_logo: stripLargeBase64(p.logo || null),
+          driver_name: p.company_name || 'Local Transport',
+          provider_name: p.company_name || 'Local Transport',
+          vehicle_type: p.vehicle_name || p.vehicle_type || 'Local Transport',
+          configuration: 'Local Service',
+          registration_number_masked: maskedReg,
+          payload_capacity: p.weight_capacity_ton || 0,
+          capacity_unit: 'Ton',
+          city: p.address?.district || '',
+          state: p.address?.state || '',
+          image: stripLargeBase64(p.cover_image || p.logo || null),
+          is_verified: p.is_verified || p.verification_status === 'approved',
+          contact_actions: {
+            phone,
+            whatsapp,
+            whatsapp_url: formatWhatsAppUrl(whatsapp)
+          },
+          ...described.fields
         }
       });
     }
 
-    const allItems = [...vehicleItems, ...profileFallbackItems];
+    // Active drivers first (nearest first), then unconfirmed, on trip, and long-silent ones
+    results.sort((x, y) =>
+      x.rank - y.rank ||
+      (x.item.distance_km ?? Infinity) - (y.item.distance_km ?? Infinity) || 0
+    );
+
+    const allItems = results
+      .map(r => r.item)
+      .filter(i => !availability || availability === 'all' || i.availability_status === availability);
     const total = allItems.length;
     const items = allItems.slice(skip, skip + limit);
 
@@ -913,7 +898,7 @@ exports.getProviderProfile = async (req, res, next) => {
       _id: provider_id,
       business_type: { $in: ['transport_national', 'transport_local'] },
       status: 'active'
-    }).lean();
+    }).select('+live_status').lean();
 
     if (!provider) {
       return errorResponse(res, 'Transport provider not found', null, 404);
@@ -1096,6 +1081,9 @@ exports.getProviderProfile = async (req, res, next) => {
         is_favorited: isFavorited
       },
       contacts,
+      live_status: isNational
+        ? null
+        : publicLiveStatus(resolveLiveStatus(provider.live_status, vehicles[0])),
       business_details: {
         registered_address: isOwner || isAdmin ? provider.address?.full_address : provider.address?.area,
         city: provider.address?.district,

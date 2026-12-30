@@ -10,6 +10,7 @@ const {
   updateOperationalCoverageSchema,
   vehicleSchema,
   updateVehicleAvailabilitySchema,
+  liveStatusSchema,
   transportContactSchema,
   transportGalleryPhotoSchema,
   transportGalleryVideoSchema,
@@ -54,6 +55,10 @@ router.get('/vehicles/:id', controller.getVehicleById);
 router.put('/vehicles/:id', controller.updateVehicle);
 router.patch('/vehicles/:id/availability', validate(updateVehicleAvailabilitySchema), controller.updateVehicleAvailability);
 router.delete('/vehicles/:id', controller.deleteVehicle);
+
+// Local Transport driver: Available / On Trip / Off Duty
+router.get('/live-status', controller.getLiveStatus);
+router.put('/live-status', validate(liveStatusSchema), controller.updateLiveStatus);
 
 // ==========================================
 // 4. CONTACTS / KEY PERSONS

@@ -403,6 +403,9 @@ describe('Transport Module Backend Integration Tests', () => {
   // ==========================================
   describe('3. Local Transport Discovery', () => {
     it('GET /api/v1/transports/local/nearby finds vehicles within radius and calculates distance', async () => {
+      await BusinessProfile.updateOne({ _id: localProviderProfile._id }, {
+        live_status: { status: 'available', latitude: 26.85, longitude: 75.76, updated_at: new Date() }
+      });
       // Searching near Jaipur center: 26.9124, 75.7873 with 15 km radius
       const res = await request(app).get('/api/v1/transports/local/nearby?latitude=26.9124&longitude=75.7873&radius_km=15');
       expect(res.statusCode).toBe(200);

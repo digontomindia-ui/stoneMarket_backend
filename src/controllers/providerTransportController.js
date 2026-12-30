@@ -6,6 +6,7 @@ const VehicleType = require('../models/VehicleType');
 const Inquiry = require('../models/Inquiry');
 const QuoteRequest = require('../models/QuoteRequest');
 const QuoteResponse = require('../models/QuoteResponse');
+const { liveStatusFromVehicleSwitch } = require('../utils/liveStatus');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
 
 // Helper to get authenticated transport provider profile
@@ -318,6 +319,13 @@ exports.updateVehicleAvailability = async (req, res, next) => {
 
     if (!vehicle) {
       return errorResponse(res, 'Vehicle not found or unauthorized', null, 404);
+    }
+
+    if (provider.business_type === 'transport_local') {
+      await BusinessProfile.updateOne(
+        { _id: provider._id },
+        { $set: { live_status: liveStatusFromVehicleSwitch(availability_status) } }
+      );
     }
 
     return res.status(200).json({

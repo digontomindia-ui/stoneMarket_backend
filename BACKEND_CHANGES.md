@@ -156,3 +156,10 @@ In list APIs (`GET /api/mining/businesses`, `GET /api/manufacturers`, `GET /api/
 - **`backend code/src/utils/transportContacts.js` (new):** Builds the National Transport contact list from `owners`. A primary contact labelled `Driver` (the old default) is returned as `Owner`; other driver contacts are left out.
 - **`backend code/src/controllers/transportController.js` (`getProviderProfile`) & `backend code/src/controllers/businessController.js` (`getBusinessProfile`):** `transport_national` returns owners, and `getProviderProfile` returns `null` for its fleet `driver_name` / `driver_phone`. `transport_local` still returns drivers.
 - **`backend code/src/controllers/transportProfileController.js` & `backend code/src/controllers/providerTransportController.js`:** Default contact designation is `Owner` for National and `Driver` for Local.
+
+## 14. Local Transport Live Status (Available / On Trip / Off Duty)
+- **`BusinessProfile.live_status`** stores the driver status, trip end time, position and update time. It is `select: false`, so the exact position is never returned by public APIs.
+- **`GET` / `PUT /api/transport/live-status`** (driver only): body `status` (`available`, `on_trip`, `off_duty`), `free_at` (required for `on_trip`), optional `latitude` + `longitude`.
+- **`getLocalNearby`** and **`getProviderProfile`** return `live_status: { state, free_at, updated_at }`. `available` counts as `active` for 4 hours, then becomes `unconfirmed`; a finished trip also becomes `unconfirmed`. Off-duty drivers are not listed. `distance_km` is only set for an active driver who shared a position.
+- Drivers with a vehicle that has no `city_name` now match the city of their registered address, so adding a vehicle no longer removes them from the city list.
+- The old vehicle availability endpoints still work and update `live_status`. Limits are in `src/utils/liveStatus.js`.

@@ -271,6 +271,19 @@ const businessProfileSchema = new mongoose.Schema({
   weight_capacity_ton: { type: Number },
   driving_experience_years: { type: Number },
   driving_license_number: { type: String },
+
+  // Local Transport: availability set by the driver. Holds their exact position,
+  // so it is never returned unless a query asks for '+live_status'.
+  live_status: {
+    type: new mongoose.Schema({
+      status: { type: String, enum: ['available', 'on_trip', 'off_duty'], required: true },
+      free_at: { type: Date },
+      latitude: { type: Number },
+      longitude: { type: Number },
+      updated_at: { type: Date, required: true }
+    }, { _id: false }),
+    select: false
+  },
   
   operational_areas: [{
     state_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Location' }, // Using Location for state

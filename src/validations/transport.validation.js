@@ -90,6 +90,17 @@ const updateVehicleAvailabilitySchema = Joi.object({
   is_active: Joi.boolean()
 });
 
+const liveStatusSchema = Joi.object({
+  status: Joi.string().valid('available', 'on_trip', 'off_duty').required(),
+  free_at: Joi.when('status', {
+    is: 'on_trip',
+    then: Joi.date().iso().greater('now').required(),
+    otherwise: Joi.forbidden()
+  }),
+  latitude: Joi.number().min(-90).max(90),
+  longitude: Joi.number().min(-180).max(180)
+}).and('latitude', 'longitude');
+
 const transportContactSchema = Joi.object({
   name: Joi.string().trim().required(),
   designation: Joi.string().trim().required(),
@@ -138,6 +149,7 @@ const transportAnalyticsEventSchema = Joi.object({
 });
 
 module.exports = {
+  liveStatusSchema,
   updateTransportProfileSchema,
   fleetCategorySchema,
   updateOperationalCoverageSchema,
