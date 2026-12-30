@@ -73,7 +73,7 @@ async function getTransportProfile(userId, subtype = 'national') {
         owners: [
           {
             name: user.name || (isLocal ? 'Mukesh Gurjar' : 'Sohan Lal Choudhary'),
-            designation: 'Driver',
+            designation: isLocal ? 'Driver' : 'Owner',
             phone: user.phone || user.mobile || '+91 98290 12345',
             email: user.email || 'transport@stonemarket.com',
             whatsapp: user.phone || user.mobile || '+91 98290 12345',

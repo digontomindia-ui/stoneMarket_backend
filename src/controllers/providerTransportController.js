@@ -113,7 +113,7 @@ exports.addProviderContact = async (req, res, next) => {
     provider.owners = provider.owners || [];
     provider.owners.push({
       name,
-      designation: designation || 'Driver',
+      designation: designation || (provider.business_type === 'transport_national' ? 'Owner' : 'Driver'),
       phone,
       whatsapp: whatsapp || phone,
       photo,

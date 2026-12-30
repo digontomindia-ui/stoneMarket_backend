@@ -1,6 +1,7 @@
 const BusinessProfile = require('../models/BusinessProfile');
 const Product = require('../models/Product');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
+const { getNationalOwnerContacts } = require('../utils/transportContacts');
 
 exports.getBusinessProfile = async (req, res, next) => {
   try {
@@ -43,10 +44,11 @@ exports.getBusinessProfile = async (req, res, next) => {
       }
     }
 
-    const isTransport = ['transport_national', 'transport_local'].includes(profile.business_type);
     const isOwnerDesignation = (d = '') => /owner|director|proprietor|partner|founder|\bmd\b|\bceo\b/i.test(String(d));
     let owners;
-    if (isTransport) {
+    if (profile.business_type === 'transport_national') {
+      owners = getNationalOwnerContacts(profile);
+    } else if (profile.business_type === 'transport_local') {
       const driverContacts = (profile.owners || [])
         .filter(o => o.name && !isOwnerDesignation(o.designation))
         .map(o => ({

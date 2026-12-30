@@ -150,3 +150,9 @@ In list APIs (`GET /api/mining/businesses`, `GET /api/manufacturers`, `GET /api/
 - **`backend code/src/models/User.js`:** Added `registration_completed` (`Boolean`, default `true` for existing users).
 - **`backend code/src/controllers/authController.js` & `backend code/src/routes/auth.js`:** Set `registration_completed: false` on initial `/register`; allow re-registering/resuming if `registration_completed === false`; block `/login` until `registration_completed` is `true`; added `DELETE / POST /api/v1/auth/abort-registration` to delete incomplete `User` + `RegistrationDraft`.
 - **`backend code/src/controllers/registrationController.js` (`submitRegistration`):** Set `registration_completed: true` only when the registration form is finally submitted.
+
+
+## 13. National Transport Profiles Show Owners, Not Drivers
+- **`backend code/src/utils/transportContacts.js` (new):** Builds the National Transport contact list from `owners`. A primary contact labelled `Driver` (the old default) is returned as `Owner`; other driver contacts are left out.
+- **`backend code/src/controllers/transportController.js` (`getProviderProfile`) & `backend code/src/controllers/businessController.js` (`getBusinessProfile`):** `transport_national` returns owners, and `getProviderProfile` returns `null` for its fleet `driver_name` / `driver_phone`. `transport_local` still returns drivers.
+- **`backend code/src/controllers/transportProfileController.js` & `backend code/src/controllers/providerTransportController.js`:** Default contact designation is `Owner` for National and `Driver` for Local.

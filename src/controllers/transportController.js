@@ -9,6 +9,7 @@ const Inquiry = require('../models/Inquiry');
 const QuoteRequest = require('../models/QuoteRequest');
 const QuoteResponse = require('../models/QuoteResponse');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
+const { getNationalOwnerContacts } = require('../utils/transportContacts');
 
 const isOwnerDesignation = (designation = '') =>
   /owner|director|proprietor|partner|founder|\bmd\b|\bceo\b/i.test(String(designation));
@@ -920,15 +921,26 @@ exports.getProviderProfile = async (req, res, next) => {
 
     const isOwner = req.user && req.user.id === provider.userId.toString();
     const isAdmin = req.user && req.user.role === 'admin';
+    const isNational = provider.business_type === 'transport_national';
 
     // 1. Fleet information (fetched first so driver contacts can be derived)
     const vehicles = await TransportVehicle.find({ providerId: provider._id, is_active: true })
       .populate('vehicleTypeId', 'name configuration icon')
       .lean();
 
-    // 2. Authorized Contacts — for public/customer views, show driver details instead of owner names
+    // 2. Authorized Contacts — National shows the owners; Local shows driver details
+    //    instead of owner names on public/customer views
     let contacts;
-    if (isOwner || isAdmin) {
+    if (isNational) {
+      contacts = getNationalOwnerContacts(provider).map(o => ({
+        name: o.name,
+        designation: o.designation,
+        phone: o.phone,
+        whatsapp: o.whatsapp,
+        whatsapp_url: formatWhatsAppUrl(o.whatsapp),
+        photo: o.photo
+      }));
+    } else if (isOwner || isAdmin) {
       contacts = (provider.owners || []).map(o => ({
         name: o.name,
         designation: o.designation || 'Driver',
@@ -1007,8 +1019,8 @@ exports.getProviderProfile = async (req, res, next) => {
       expected_availability_time: v.expected_available_time,
       registration_number_masked: isOwner || isAdmin ? v.registration_number : v.registration_number.replace(/^([A-Z0-9]{4}).*([A-Z0-9]{2})$/, '$1****$2'),
       image: v.images?.[0] || null,
-      driver_name: v.driver_name || null,
-      driver_phone: v.driver_phone || null,
+      driver_name: isNational ? null : (v.driver_name || null),
+      driver_phone: isNational ? null : (v.driver_phone || null),
       from_state: v.from_state || null,
       from_district: v.from_district || null,
       to_state: v.to_state || null,

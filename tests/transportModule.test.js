@@ -448,6 +448,37 @@ describe('Transport Module Backend Integration Tests', () => {
       expect(res.body.data.business_details.gstin).toContain('XXXX');
     });
 
+    it('National provider profile shows the owner and never the driver', async () => {
+      const res = await request(app).get(`/api/v1/transport-providers/${nationalProviderProfile._id}`);
+      expect(res.statusCode).toBe(200);
+      expect(res.body.data.contacts.map(c => c.name)).toEqual(['Rajesh Sharma']);
+      expect(res.body.data.contacts[0].designation).toBe('Managing Director');
+      expect(res.body.data.fleet[0].driver_name).toBeNull();
+      expect(res.body.data.fleet[0].driver_phone).toBeNull();
+    });
+
+    it('National provider profile labels a legacy primary "Driver" as Owner and drops other drivers', async () => {
+      await BusinessProfile.findByIdAndUpdate(nationalProviderProfile._id, {
+        owners: [
+          { name: 'Rajesh Sharma', designation: 'Driver', phone: '9829011111', is_primary: true },
+          { name: 'Some Driver', designation: 'Senior Driver', phone: '9829011112' },
+          { name: 'Second Owner', phone: '9829011113' }
+        ]
+      });
+      const res = await request(app).get(`/api/v1/transport-providers/${nationalProviderProfile._id}`);
+      expect(res.body.data.contacts.map(c => [c.name, c.designation])).toEqual([
+        ['Rajesh Sharma', 'Owner'],
+        ['Second Owner', 'Owner']
+      ]);
+    });
+
+    it('Local provider profile still shows the driver', async () => {
+      const res = await request(app).get(`/api/v1/transport-providers/${localProviderProfile._id}`);
+      expect(res.statusCode).toBe(200);
+      expect(res.body.data.contacts.map(c => [c.name, c.designation])).toEqual([['Suresh Gurjar', 'Driver']]);
+      expect(res.body.data.fleet[0].driver_name).toBe('Suresh Gurjar');
+    });
+
     it('GET /api/v1/transport-providers/:id exposes unmasked GSTIN when requested by owner', async () => {
       const res = await request(app)
         .get(`/api/v1/transport-providers/${nationalProviderProfile._id}`)
