@@ -276,11 +276,21 @@ const businessProfileSchema = new mongoose.Schema({
   // so it is never returned unless a query asks for '+live_status'.
   live_status: {
     type: new mongoose.Schema({
-      status: { type: String, enum: ['available', 'on_trip', 'off_duty'], required: true },
+      status: { type: String, enum: ['available', 'space_available', 'on_trip', 'off_duty'], required: true },
       free_at: { type: Date },
+      free_capacity_ton: { type: Number },
       latitude: { type: Number },
       longitude: { type: Number },
-      updated_at: { type: Date, required: true }
+      updated_at: { type: Date, required: true },
+      expiry_reminded_at: { type: Date }
+    }, { _id: false }),
+    select: false
+  },
+  // When to ask the driver whether a customer's call became a booking
+  live_call: {
+    type: new mongoose.Schema({
+      ask_at: { type: Date },
+      asked_at: { type: Date }
     }, { _id: false }),
     select: false
   },

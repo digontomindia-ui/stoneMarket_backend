@@ -6,6 +6,7 @@ const dotenv = require('dotenv');
 const rateLimit = require('express-rate-limit');
 const connectDB = require('./src/config/db');
 const errorHandler = require('./src/middleware/errorHandler');
+const { startLiveStatusReminders } = require('./src/services/liveStatusReminders');
 
 // Load environment variables
 dotenv.config();
@@ -458,6 +459,7 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
   });
+  startLiveStatusReminders();
 }
 
 module.exports = app;

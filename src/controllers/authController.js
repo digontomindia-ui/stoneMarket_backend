@@ -349,6 +349,24 @@ exports.getMe = async (req, res, next) => {
   }
 };
 
+// @desc    Save this device's push token for the signed-in user
+// @route   POST /api/v1/auth/fcm-token
+// @access  Private
+exports.saveFcmToken = async (req, res, next) => {
+  try {
+    const token = req.body.fcm_token;
+    if (typeof token !== 'string' || !token.trim() || token.length > 4096) {
+      return errorResponse(res, 'fcm_token is required', null, 400);
+    }
+    // A phone belongs to whoever signed in last
+    await User.updateMany({ fcmToken: token, _id: { $ne: req.user.id } }, { $unset: { fcmToken: 1 } });
+    await User.updateOne({ _id: req.user.id }, { $set: { fcmToken: token } });
+    return successResponse(res, 'Push token saved');
+  } catch (err) {
+    next(err);
+  }
+};
+
 // @desc    Logout (invalidate FCM)
 // @route   POST /api/v1/auth/logout
 // @access  Private

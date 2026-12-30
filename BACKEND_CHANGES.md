@@ -160,6 +160,14 @@ In list APIs (`GET /api/mining/businesses`, `GET /api/manufacturers`, `GET /api/
 ## 14. Local Transport Live Status (Available / On Trip / Off Duty)
 - **`BusinessProfile.live_status`** stores the driver status, trip end time, position and update time. It is `select: false`, so the exact position is never returned by public APIs.
 - **`GET` / `PUT /api/transport/live-status`** (driver only): body `status` (`available`, `on_trip`, `off_duty`), `free_at` (required for `on_trip`), optional `latitude` + `longitude`.
-- **`getLocalNearby`** and **`getProviderProfile`** return `live_status: { state, free_at, updated_at }`. `available` counts as `active` for 4 hours, then becomes `unconfirmed`; a finished trip also becomes `unconfirmed`. Off-duty drivers are not listed. `distance_km` is only set for an active driver who shared a position.
+- **`getLocalNearby`** and **`getProviderProfile`** return `live_status: { state, free_at, updated_at }`. `available` counts as `active` for 2 hours, then becomes `unconfirmed`; a finished trip also becomes `unconfirmed`. Off-duty drivers are not listed. `distance_km` is only set for an active driver who shared a position.
 - Drivers with a vehicle that has no `city_name` now match the city of their registered address, so adding a vehicle no longer removes them from the city list.
 - The old vehicle availability endpoints still work and update `live_status`. Limits are in `src/utils/liveStatus.js`.
+
+## 15. Local Transport: 50 km Live Search, Space Available and Reminders
+- **`getLocalNearby`**: a truck that shared its position is listed where it is now (`is_nearby: true`, default radius 50 km), wherever it registered. Other drivers are listed by registered city without km. Distances start from the customer, or from the city centre when the customer is not near the chosen city (`meta.measured_from`: `customer` or `city`).
+- **`src/utils/cityCenters.js`** holds the city centres. **Add a line there when a new city is added in the admin panel.**
+- **`space_available`** status with `free_capacity_ton`; trusted for 1 hour.
+- **`POST /api/v1/transport-providers/:provider_id/contact-click`** (signed-in): 30 minutes later the driver is asked "Did you get the booking?".
+- **`src/services/liveStatusReminders.js`** runs every minute; also warns 15 minutes before a status expires, not between 10 PM and 7 AM.
+- **`POST /api/auth/fcm-token`** saves the phone's push token. The app already called it, but the route was missing. Push also needs `FIREBASE_SERVICE_ACCOUNT` on the server.

@@ -6,6 +6,7 @@ const QuoteRequest = require('../models/QuoteRequest');
 const AnalyticsEvent = require('../models/AnalyticsEvent');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
 const {
+  FRESH_MS,
   VEHICLE_FIELDS,
   resolveLiveStatus,
   publicLiveStatus,
@@ -655,18 +656,20 @@ async function getLiveStatus(req, res) {
 async function updateLiveStatus(req, res) {
   try {
     const userId = req.user.userId || req.user.id || req.user._id;
-    const { status, free_at, latitude, longitude } = req.body;
+    const { status, free_at, free_capacity_ton, latitude, longitude, auto } = req.body;
 
     const live = { status, updated_at: new Date() };
     if (status === 'on_trip') live.free_at = free_at;
-    if (status === 'available' && latitude !== undefined) {
+    if (status === 'space_available') live.free_capacity_ton = Number(free_capacity_ton);
+    if (FRESH_MS[status] && latitude !== undefined) {
       live.latitude = Number(latitude);
       live.longitude = Number(longitude);
     }
 
     const profile = await BusinessProfile.findOneAndUpdate(
       { userId, business_type: 'transport_local' },
-      { $set: { live_status: live } },
+      // The driver has answered, so a pending "Did you get the booking?" is not needed
+      { $set: { live_status: live }, ...(auto ? {} : { $unset: { 'live_call.ask_at': 1 } }) },
       { new: true, runValidators: true }
     ).select('+live_status');
     if (!profile) return errorResponse(res, 'Local transport profile not found', null, 404);

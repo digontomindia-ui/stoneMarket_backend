@@ -91,7 +91,14 @@ const updateVehicleAvailabilitySchema = Joi.object({
 });
 
 const liveStatusSchema = Joi.object({
-  status: Joi.string().valid('available', 'on_trip', 'off_duty').required(),
+  status: Joi.string().valid('available', 'space_available', 'on_trip', 'off_duty').required(),
+  // true when the app refreshes the position by itself, without the driver tapping
+  auto: Joi.boolean(),
+  free_capacity_ton: Joi.when('status', {
+    is: 'space_available',
+    then: Joi.number().greater(0).max(1000).required(),
+    otherwise: Joi.forbidden()
+  }),
   free_at: Joi.when('status', {
     is: 'on_trip',
     then: Joi.date().iso().greater('now').required(),

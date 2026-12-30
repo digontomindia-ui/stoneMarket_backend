@@ -76,6 +76,7 @@ async function notifyCustomer(userId, {
   related_entity_id = null,
   related_entity_type = 'inquiry',
   deep_link = null,
+  route = null, // app screen a tap on the push opens
   isCritical = false
 }) {
   try {
@@ -104,7 +105,8 @@ async function notifyCustomer(userId, {
       await sendPushNotification(user.fcmToken, title, description, {
         category,
         related_id: related_entity_id ? related_entity_id.toString() : '',
-        deep_link: deep_link || ''
+        deep_link: deep_link || '',
+        ...(route ? { route } : {})
       });
     }
 

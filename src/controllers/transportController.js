@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const BusinessProfile = require('../models/BusinessProfile');
 const TransportVehicle = require('../models/TransportVehicle');
 const TransportRoute = require('../models/TransportRoute');
@@ -11,6 +12,8 @@ const QuoteResponse = require('../models/QuoteResponse');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
 const { getNationalOwnerContacts } = require('../utils/transportContacts');
 const { resolveLiveStatus, publicLiveStatus } = require('../utils/liveStatus');
+const { getCityCenter } = require('../utils/cityCenters');
+const { scheduleBookingQuestion } = require('../services/liveStatusReminders');
 
 const isOwnerDesignation = (designation = '') =>
   /owner|director|proprietor|partner|founder|\bmd\b|\bceo\b/i.test(String(designation));
@@ -620,7 +623,7 @@ exports.getLocalNearby = async (req, res, next) => {
     const {
       latitude,
       longitude,
-      radius_km = 10,
+      radius_km = 50,
       city_id,
       vehicle_type,
       availability,
@@ -670,6 +673,15 @@ exports.getLocalNearby = async (req, res, next) => {
       distName = locWithDist?.districts?.find(d => d._id.toString() === city_id.toString())?.name || null;
     }
 
+    // Search around the customer, unless they picked a city they are not near.
+    const distanceBetween = (a, b) =>
+      calculateHaversineDistanceKm(a.latitude, a.longitude, b.latitude, b.longitude);
+    const customer = hasCoords ? { latitude: parsedLat, longitude: parsedLon } : null;
+    const cityCenter = getCityCenter(distName);
+    const fromCustomer = !!customer &&
+      (!distName || (!!cityCenter && distanceBetween(customer, cityCenter) <= radiusNum));
+    const center = fromCustomer ? customer : cityCenter;
+
     const providerFields = 'business_type status company_name logo cover_image is_verified verification_status owners address live_status';
     const [matchedVehicles, listedVehicles, localProfiles] = await Promise.all([
       TransportVehicle.find(vehicleQuery)
@@ -695,33 +707,34 @@ exports.getLocalNearby = async (req, res, next) => {
       const live = resolveLiveStatus(provider.live_status, vehicle);
       if (live.state === 'off_duty') return null;
 
-      const distanceTo = (lat, lon) =>
-        calculateHaversineDistanceKm(parsedLat, parsedLon, Number(lat), Number(lon));
-      const liveDistance = hasCoords && live.coords
-        ? distanceTo(live.coords.latitude, live.coords.longitude)
-        : null;
-
-      if (distName) {
+      // A driver who shared a position is listed where the truck is now, wherever
+      // they registered. Everyone else is listed by registered city, without km.
+      const distance = center && live.coords ? distanceBetween(center, live.coords) : null;
+      if (distance != null) {
+        if (distance > radiusNum) return null;
+      } else if (distName) {
         if (!inSelectedCity(vehicle?.city_name, provider.address?.district)) return null;
-      } else if (hasCoords) {
-        const { latitude: baseLat, longitude: baseLon } = provider.address || {};
-        const searchDistance = liveDistance
-          ?? (baseLat != null && baseLon != null ? distanceTo(baseLat, baseLon) : null);
-        if (searchDistance != null && searchDistance > radiusNum) return null;
+      } else if (center) {
+        const { latitude: baseLat, longitude: baseLon, district } = provider.address || {};
+        const base = baseLat != null && baseLon != null
+          ? { latitude: Number(baseLat), longitude: Number(baseLon) }
+          : getCityCenter(district);
+        if (!base || distanceBetween(center, base) > radiusNum) return null;
       }
 
       const onTrip = live.state === 'on_trip';
       return {
-        rank: live.rank,
+        rank: distance != null ? -1 : live.rank,
         fields: {
+          // true: the truck itself is within the radius right now
+          is_nearby: distance != null,
           // 'unconfirmed' stays 'available_now' here so older app versions still list it
           availability_status: onTrip ? 'in_service' : 'available_now',
           expected_availability_time: onTrip
             ? 'On trip'
-            : (live.state === 'active' ? 'Available now' : 'Call to confirm'),
+            : (live.state === 'active' || live.state === 'space' ? 'Available now' : 'Call to confirm'),
           live_status: publicLiveStatus(live),
-          // Only a fresh position from the driver counts; never the registered address
-          distance_km: liveDistance
+          distance_km: distance
         }
       };
     };
@@ -807,7 +820,7 @@ exports.getLocalNearby = async (req, res, next) => {
       });
     }
 
-    // Active drivers first (nearest first), then unconfirmed, on trip, and long-silent ones
+    // Nearby trucks first (nearest first), then other active drivers, unconfirmed, on trip, and long-silent ones
     results.sort((x, y) =>
       x.rank - y.rank ||
       (x.item.distance_km ?? Infinity) - (y.item.distance_km ?? Infinity) || 0
@@ -829,9 +842,25 @@ exports.getLocalNearby = async (req, res, next) => {
         total,
         last_page: Math.ceil(total / limit) || 1,
         radius_km: radiusNum,
-        center_coords: hasCoords ? { latitude: parsedLat, longitude: parsedLon } : null
+        // What distance_km is measured from: the customer, or the centre of the chosen city
+        measured_from: center ? (fromCustomer ? 'customer' : 'city') : null,
+        center_coords: center
       }
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// POST /api/v1/transport-providers/:provider_id/contact-click
+// A customer tapped Call or WhatsApp: later, ask the driver whether it became a booking.
+exports.recordLocalContact = async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.provider_id)) {
+      return errorResponse(res, 'Transport provider not found', null, 404);
+    }
+    await scheduleBookingQuestion(req.params.provider_id, req.user.id);
+    return successResponse(res, 'Contact recorded');
   } catch (err) {
     next(err);
   }

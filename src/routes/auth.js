@@ -11,7 +11,8 @@ const {
   resetPassword,
   googleLogin,
   requestOTP,
-  abortRegistration
+  abortRegistration,
+  saveFcmToken
 } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
 
@@ -29,6 +30,7 @@ router.post('/otp/verify', verifyOTP);
 
 router.get('/me', protect, getMe);
 router.post('/logout', protect, logout);
+router.post('/fcm-token', protect, saveFcmToken);
 router.delete('/abort-registration', protect, abortRegistration);
 router.post('/abort-registration', protect, abortRegistration);
 

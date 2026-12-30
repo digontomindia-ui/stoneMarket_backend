@@ -9,6 +9,7 @@ const {
   getLocalNearby,
   getLocalVehicleById,
   getProviderProfile,
+  recordLocalContact,
   getProviderFreightRates,
   getFreightRateById,
   createTransportInquiry,
@@ -47,6 +48,7 @@ router.get('/transports/local/vehicles/:vehicle_id', getLocalVehicleById);
 // 3. TRANSPORT PROVIDER PROFILES & RATES
 // ==========================================
 router.get('/transport-providers/:provider_id', optionalAuth, getProviderProfile);
+router.post('/transport-providers/:provider_id/contact-click', protect, recordLocalContact);
 router.get('/transport-providers/:provider_id/freight-rates', getProviderFreightRates);
 router.get('/freight-rates/:rate_id', getFreightRateById);
 
