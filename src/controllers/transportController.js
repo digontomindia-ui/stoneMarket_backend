@@ -1024,7 +1024,7 @@ exports.getProviderProfile = async (req, res, next) => {
 
     const fleet = vehicles.map(v => ({
       id: v._id,
-      vehicle_type: v.vehicleTypeId?.name,
+      vehicle_type: v.vehicleTypeId?.name || v.vehicle_name,
       configuration: v.vehicleTypeId?.configuration,
       payload_capacity: v.payload_capacity,
       capacity_unit: v.capacity_unit,

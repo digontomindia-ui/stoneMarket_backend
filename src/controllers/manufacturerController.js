@@ -1,9 +1,37 @@
+const mongoose = require('mongoose');
 const ManufacturerCategory = require('../models/ManufacturerCategory');
 const BusinessProfile = require('../models/BusinessProfile');
 const GraniteColor = require('../models/GraniteColor');
 const Product = require('../models/Product');
 const Location = require('../models/Location');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
+
+// Manufacturers the app lists under a category: those registered in it, those who
+// have not chosen one yet, and those selling a product in it.
+const getCategoryFilter = async (categoryId) => {
+  if (!mongoose.isValidObjectId(categoryId)) return {};
+  const category = await ManufacturerCategory.findById(categoryId).lean();
+  if (!category) return {};
+
+  const name = category.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const sellers = await Product.distinct('businessProfileId', {
+    status: { $ne: 'inactive' },
+    publishing_status: { $ne: 'archived' },
+    $or: [
+      { category_id: category._id },
+      ...(category.slug ? [{ category_slug: category.slug }] : []),
+      { category: { $regex: name, $options: 'i' } },
+      { subcategory: { $regex: name, $options: 'i' } }
+    ]
+  });
+  return {
+    $or: [
+      { manufacturer_category: category._id },
+      { manufacturer_category: null },
+      { _id: { $in: sellers } }
+    ]
+  };
+};
 
 // 1. Get Categories
 exports.getCategories = async (req, res, next) => {
@@ -37,13 +65,15 @@ const stripLargeBase64 = (val) =>
 // 3. Get States
 exports.getStates = async (req, res, next) => {
   try {
+    const categoryFilter = await getCategoryFilter(req.query.category);
     const states = await Location.find().lean();
 
     const items = await Promise.all(states.map(async (s) => {
       const count = await BusinessProfile.countDocuments({
         'address.state': { $regex: new RegExp(`^${s.name}$`, 'i') },
         business_type: 'manufacturer',
-        status: 'active'
+        status: 'active',
+        ...categoryFilter
       });
       return {
         state_id: s._id,
@@ -63,7 +93,8 @@ exports.getStates = async (req, res, next) => {
 // 4. Get Cities
 exports.getCities = async (req, res, next) => {
   try {
-    const { state_id } = req.query;
+    const { state_id, category } = req.query;
+    const categoryFilter = await getCategoryFilter(category);
     let state = await Location.findById(state_id).lean();
     let cities = [];
     if (state && state.districts) {
@@ -72,7 +103,8 @@ exports.getCities = async (req, res, next) => {
           'address.state': { $regex: new RegExp(`^${state.name}$`, 'i') },
           'address.district': { $regex: new RegExp(`^${d.name}$`, 'i') },
           business_type: 'manufacturer',
-          status: 'active'
+          status: 'active',
+          ...categoryFilter
         });
         return {
           city_id: d._id,

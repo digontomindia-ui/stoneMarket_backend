@@ -308,6 +308,28 @@ describe('Stone Transport Module (National & Local Transport) - Comprehensive Su
       expect(listRes.body.data.vehicles.length).toBe(2);
     });
 
+    it('National Transport - a price set on an existing vehicle reaches customers', async () => {
+      const created = await request(app)
+        .post('/api/transport/vehicles?subtype=national')
+        .set('Authorization', `Bearer ${nationalToken}`)
+        .send({ vehicle_name: 'Ashok Leyland 40-Ton Trailer', registration_number: 'RJ14 GA 5566', payload_capacity: 40 });
+      const vehicleId = created.body.data.vehicle._id;
+
+      const res = await request(app)
+        .put(`/api/transport/vehicles/${vehicleId}`)
+        .set('Authorization', `Bearer ${nationalToken}`)
+        .send({ price_per_ton: 1850 });
+      expect(res.status).toBe(200);
+
+      const pub = await request(app).get(`/api/v1/transport-providers/${nationalProfile._id}`);
+      const vehicle = pub.body.data.fleet.find(v => v.id === vehicleId);
+      expect(vehicle).toMatchObject({
+        price_per_ton: 1850,
+        vehicle_type: 'Ashok Leyland 40-Ton Trailer',
+        payload_capacity: 40
+      });
+    });
+
     it('Local Transport - strictly enforces 1 registered vehicle limit (400 on second)', async () => {
       // Vehicle 1 - success
       const v1Res = await request(app)
