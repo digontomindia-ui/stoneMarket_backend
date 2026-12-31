@@ -1,9 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
+const rateLimit = require('express-rate-limit');
 const { protect } = require('../middleware/auth');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
 const { matchStoneByImage, parseEstimateFromImage } = require('../services/visionOcrService');
+const { GeminiError } = require('../services/geminiClient');
 const Estimate = require('../models/Estimate');
 
 // Multer memory storage for in-memory Vision API streaming
@@ -13,34 +15,51 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 } // 10MB max image
 });
 
+const uploadImage = (req, res, next) => {
+  upload.single('image')(req, res, err => {
+    if (!err) return next();
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return errorResponse(res, 'Image is too large. Please use a photo under 10 MB.', { code: 'IMAGE_TOO_LARGE' }, 413);
+    }
+    return errorResponse(res, 'Image upload failed. Please try again.', { code: 'UPLOAD_FAILED' }, 400);
+  });
+};
+
+// Each scan is a paid Gemini call, so it gets a tighter limit than the rest of the API.
+const aiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: Number(process.env.AI_RATE_LIMIT_MAX) || 20,
+  handler: (req, res) => errorResponse(res, 'Too many scans. Please wait a minute and try again.', { code: 'RATE_LIMITED' }, 429)
+});
+
 /**
  * ----------------------------------------------------------------------
  * POST /api/v1/ocr/stone-match
  * Image recognition: finds exact or nearby matches for natural stone
  * ----------------------------------------------------------------------
  */
-router.post('/stone-match', upload.single('image'), async (req, res) => {
+router.post('/stone-match', aiLimiter, uploadImage, async (req, res) => {
   try {
     let base64Image = '';
-    let mimeType = 'image/jpeg';
 
     if (req.file) {
       base64Image = req.file.buffer.toString('base64');
-      mimeType = req.file.mimetype || 'image/jpeg';
     } else if (req.body.image) {
       base64Image = req.body.image;
-      mimeType = req.body.mimeType || 'image/jpeg';
     } else {
       return errorResponse(res, 'No image provided. Upload a file or pass base64 image data.', null, 400);
     }
 
-    const maxResults = Number(req.body.maxResults) || 8;
-    const result = await matchStoneByImage({ base64Image, mimeType, maxResults });
+    const result = await matchStoneByImage({ base64Image, maxResults: req.body.maxResults });
 
     return successResponse(res, 'Stone image analysis and catalogue matching completed', result);
   } catch (err) {
-    console.error('OCR stone match error:', err);
-    return errorResponse(res, err.message, err, 500);
+    if (err instanceof GeminiError) {
+      if (err.code !== 'NOT_A_STONE') console.error('Stone match failed:', err.code, err.detail);
+      return errorResponse(res, err.message, { code: err.code }, err.httpStatus);
+    }
+    console.error('Stone match error:', err);
+    return errorResponse(res, 'Stone analysis failed. Please try again.', { code: 'INTERNAL_ERROR' }, 500);
   }
 });
 
@@ -50,7 +69,7 @@ router.post('/stone-match', upload.single('image'), async (req, res) => {
  * Document OCR: extracts handwritten/printed measurements for slab & particular
  * ----------------------------------------------------------------------
  */
-router.post('/estimate-parse', upload.single('image'), async (req, res) => {
+router.post('/estimate-parse', aiLimiter, uploadImage, async (req, res) => {
   try {
     let base64Image = '';
     let mimeType = 'image/jpeg';
