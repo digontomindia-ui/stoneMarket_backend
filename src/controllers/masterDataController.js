@@ -1,6 +1,30 @@
 const Location = require('../models/Location');
 const GraniteColor = require('../models/GraniteColor');
+const Machine = require('../models/Machine');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
+
+// @desc    Get all active master machines
+// @route   GET /api/machines
+// @access  Public
+exports.getMachines = async (req, res, next) => {
+  try {
+    const { business_type, search } = req.query;
+    const query = { status: 'active' };
+    if (business_type && ['mining', 'manufacturer'].includes(business_type)) {
+      query.business_types = business_type;
+    }
+    if (search) {
+      query.name = { $regex: search, $options: 'i' };
+    }
+    const machines = await Machine.find(query)
+      .select('-createdAt -updatedAt -__v')
+      .sort({ sort_order: 1, name: 1 })
+      .lean();
+    return successResponse(res, 'Machines retrieved successfully', { items: machines }, { total: machines.length });
+  } catch (err) {
+    next(err);
+  }
+};
 
 // @desc    Get all active granite colors
 // @route   GET /api/granite-colors

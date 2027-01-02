@@ -14,6 +14,7 @@ const AdminLog = require('../models/AdminLog');
 const Advertisement = require('../models/Advertisement');
 const Activity = require('../models/Activity');
 const GraniteColor = require('../models/GraniteColor');
+const Machine = require('../models/Machine');
 const HomeBanner = require('../models/HomeBanner');
 const InquiryRoutingRule = require('../models/InquiryRoutingRule');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
@@ -1023,7 +1024,7 @@ router.put('/businesses/:id', async (req, res) => {
   try {
     const allowed = [
       'company_name', 'business_type', 'status', 'is_verified', 'verification_status',
-      'gst_number', 'iec_number', 'ec_number', 'phone', 'email', 'website',
+      'gst_number', 'iec_number', 'ec_number', 'phone', 'email', 'support_email', 'website',
       'company_details', 'about_business', 'established_year', 'monthly_capacity', 'capacity_unit',
       'working_times', 'factory_timings', 'machines', 'granite_colors', 'service_categories',
       'premises_status', 'is_export_unit', 'logo', 'cover_image', 'gallery_photos', 'gallery_videos',
@@ -2269,6 +2270,113 @@ router.get('/inquiry-routing-rules/candidates', async (req, res) => {
       stoneColors,
       services: serviceCategories
     });
+  } catch (err) {
+    return errorResponse(res, err.message, err, 500);
+  }
+});
+
+/**
+ * ----------------------------------------------------
+ * MASTER MACHINES CRUD
+ * ----------------------------------------------------
+ */
+router.get('/machines', async (req, res) => {
+  try {
+    const { status, business_type, search } = req.query;
+    const filter = {};
+    if (status) filter.status = status;
+    if (business_type && ['mining', 'manufacturer'].includes(business_type)) {
+      filter.business_types = business_type;
+    }
+    if (search) {
+      filter.name = { $regex: search, $options: 'i' };
+    }
+    const items = await Machine.find(filter).sort({ sort_order: 1, name: 1 }).lean();
+    return successResponse(res, 'Machines retrieved successfully', { items }, { total: items.length });
+  } catch (err) {
+    return errorResponse(res, err.message, err, 500);
+  }
+});
+
+router.post('/machines', async (req, res) => {
+  try {
+    const { name, business_types, description, sort_order, status } = req.body;
+    if (!name || !String(name).trim()) {
+      return errorResponse(res, 'Machine name is required', null, 400);
+    }
+    const trimmed = String(name).trim();
+    const slug = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const existing = await Machine.findOne({ slug });
+    if (existing) {
+      return errorResponse(res, 'Machine with this name/slug already exists', null, 409);
+    }
+    const machine = await Machine.create({
+      name: trimmed,
+      slug,
+      business_types: Array.isArray(business_types) && business_types.length > 0 ? business_types : ['mining', 'manufacturer'],
+      description: description || '',
+      sort_order: Number(sort_order) || 0,
+      status: status || 'active'
+    });
+    return successResponse(res, 'Machine created successfully', { machine }, null, 201);
+  } catch (err) {
+    return errorResponse(res, err.message, err, 500);
+  }
+});
+
+router.put('/machines/:id', async (req, res) => {
+  try {
+    const { name, business_types, description, sort_order, status } = req.body;
+    const machine = await Machine.findById(req.params.id);
+    if (!machine) {
+      return errorResponse(res, 'Machine not found', null, 404);
+    }
+    if (name !== undefined && String(name).trim()) {
+      const trimmed = String(name).trim();
+      const newSlug = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+      const clash = await Machine.findOne({ slug: newSlug, _id: { $ne: machine._id } });
+      if (clash) {
+        return errorResponse(res, 'Another machine with this name/slug already exists', null, 409);
+      }
+      machine.name = trimmed;
+      machine.slug = newSlug;
+    }
+    if (Array.isArray(business_types)) machine.business_types = business_types;
+    if (description !== undefined) machine.description = description;
+    if (sort_order !== undefined) machine.sort_order = Number(sort_order) || 0;
+    if (status !== undefined) machine.status = status;
+
+    await machine.save();
+    return successResponse(res, 'Machine updated successfully', { machine });
+  } catch (err) {
+    return errorResponse(res, err.message, err, 500);
+  }
+});
+
+router.patch('/machines/:id/status', async (req, res) => {
+  try {
+    const { status } = req.body;
+    const machine = await Machine.findByIdAndUpdate(
+      req.params.id,
+      { $set: { status: status === 'inactive' ? 'inactive' : 'active' } },
+      { new: true }
+    );
+    if (!machine) {
+      return errorResponse(res, 'Machine not found', null, 404);
+    }
+    return successResponse(res, 'Machine status updated', { machine });
+  } catch (err) {
+    return errorResponse(res, err.message, err, 500);
+  }
+});
+
+router.delete('/machines/:id', async (req, res) => {
+  try {
+    const deleted = await Machine.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return errorResponse(res, 'Machine not found', null, 404);
+    }
+    return successResponse(res, 'Machine deleted successfully', { id: req.params.id });
   } catch (err) {
     return errorResponse(res, err.message, err, 500);
   }

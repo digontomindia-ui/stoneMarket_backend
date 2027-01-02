@@ -3,6 +3,7 @@ const GraniteColor = require('../models/GraniteColor');
 const BuyerType = require('../models/BuyerType');
 const ShowroomProductType = require('../models/ShowroomProductType');
 const ManufacturerCategory = require('../models/ManufacturerCategory');
+const Machine = require('../models/Machine');
 const { successResponse } = require('../utils/apiResponse');
 
 // @desc    Get Marketplace Form Options and Dropdown Values
@@ -10,12 +11,13 @@ const { successResponse } = require('../utils/apiResponse');
 // @access  Public
 exports.getFormOptions = async (req, res, next) => {
   try {
-    const [locations, colors, buyerTypes, showroomTypes, mfgCategories] = await Promise.all([
+    const [locations, colors, buyerTypes, showroomTypes, mfgCategories, machines] = await Promise.all([
       Location.find().select('name districts.name districts._id').lean(),
       GraniteColor.find({ status: 'active' }).select('name image').lean(),
       BuyerType.find({ status: 'active' }).select('name slug').sort({ sort_order: 1 }).lean(),
       ShowroomProductType.find({ status: 'active' }).select('name slug').sort({ sort_order: 1 }).lean(),
-      ManufacturerCategory.find({ status: 'active' }).select('name slug').sort({ sort_order: 1 }).lean()
+      ManufacturerCategory.find({ status: 'active' }).select('name slug').sort({ sort_order: 1 }).lean(),
+      Machine.find({ status: 'active' }).select('name slug business_types').sort({ sort_order: 1, name: 1 }).lean()
     ]);
 
     const quantityUnits = [
@@ -95,6 +97,7 @@ exports.getFormOptions = async (req, res, next) => {
       quantity_units: quantityUnits,
       materials,
       stone_colors: colors,
+      machines,
       buyer_types: buyerTypes,
       product_types: productTypes,
       finishes,

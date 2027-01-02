@@ -365,8 +365,22 @@ exports.getProfile = async (req, res, next) => {
 
     const verificationMetrics = calculateVerificationMetrics(profile);
 
+    // Ensure latitude/longitude are populated from google_map_location if missing
+    const addr = populatedProfile?.address || {};
+    if ((addr.latitude === undefined || addr.longitude === undefined) && typeof addr.google_map_location === 'string') {
+      const m = addr.google_map_location.match(/(?:[?&]q=|@)(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/);
+      if (m) {
+        addr.latitude = Number(m[1]);
+        addr.longitude = Number(m[2]);
+      }
+    }
+
     return successResponse(res, 'Manufacturer profile details fetched', {
       ...populatedProfile,
+      address: addr,
+      latitude: addr.latitude ?? null,
+      longitude: addr.longitude ?? null,
+      google_map_location: addr.google_map_location ?? null,
       verification_metrics: verificationMetrics
     });
   } catch (err) {

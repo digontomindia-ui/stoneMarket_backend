@@ -5,6 +5,7 @@ const commonStep1 = {
   gst_number: Joi.string().pattern(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/).optional(),
   established_year: Joi.number().min(1800).max(new Date().getFullYear()).required(),
   company_details: Joi.string().allow('', null),
+  support_email: Joi.string().trim().email({ tlds: { allow: false } }).allow('', null).optional(),
   email: Joi.string().trim().email({ tlds: { allow: false } }).allow('', null).optional(),
   website: Joi.string().trim().allow('', null).optional(),
   working_times: Joi.string().trim().allow('', null).optional()
@@ -23,9 +24,11 @@ const commonStep3 = {
   state: Joi.string().required(),
   district: Joi.string().required(),
   area: Joi.string().required(),
-  google_map_location: Joi.string().optional(),
+  google_map_location: Joi.string().allow('', null).optional(),
   latitude: Joi.number().optional(),
   longitude: Joi.number().optional(),
+  lat: Joi.number().optional(),
+  lng: Joi.number().optional(),
   premises_status: Joi.string().valid('owned', 'rented').optional(),
   terms_accepted: Joi.boolean().valid(true).required(),
   privacy_policy_accepted: Joi.boolean().valid(true).required()
@@ -73,6 +76,7 @@ exports.showroomStep1 = Joi.object({
   gst_number: commonStep1.gst_number,
   established_year: commonStep1.established_year,
   company_details: commonStep1.company_details,
+  support_email: commonStep1.support_email,
   email: commonStep1.email,
   website: commonStep1.website,
   granite_colors: Joi.array().items(Joi.string()).min(1).required(),

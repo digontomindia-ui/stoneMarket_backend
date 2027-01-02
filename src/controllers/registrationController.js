@@ -107,12 +107,32 @@ exports.submitRegistration = async (req, res, next) => {
 
     const { step1, step2, step3 } = draft.data;
 
+    const parseLatLng = (url, explicitLat, explicitLng) => {
+      if (explicitLat !== undefined && explicitLng !== undefined) {
+        return { latitude: Number(explicitLat), longitude: Number(explicitLng) };
+      }
+      if (typeof url === 'string') {
+        const match = url.match(/(?:[?&]q=|@)(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/);
+        if (match) {
+          return { latitude: Number(match[1]), longitude: Number(match[2]) };
+        }
+      }
+      return { latitude: undefined, longitude: undefined };
+    };
+
+    const { latitude, longitude } = parseLatLng(
+      step3.google_map_location,
+      step3.latitude ?? step3.lat,
+      step3.longitude ?? step3.lng
+    );
+
     const owners = [step2.owner_1];
     if (step2.owner_2) owners.push(step2.owner_2);
 
     // Create Final Profile
     const isTransportLocal = draft.type === 'transport_local';
     const isTransportNational = draft.type === 'transport_national';
+    const isCustomer = draft.type === 'customer';
     const profile = await BusinessProfile.create({
       userId: req.user.id,
       business_type: draft.type,
@@ -131,6 +151,13 @@ exports.submitRegistration = async (req, res, next) => {
       website: step1.website ? String(step1.website).trim() : undefined,
       established_year: step1.established_year,
       company_details: step1.company_details,
+      ...(!isCustomer
+        ? {
+            support_email: step1.support_email || step1.email || undefined,
+            email: step1.email || step1.support_email || undefined,
+            website: step1.website || undefined,
+          }
+        : {}),
       granite_colors: step1.granite_colors,
       mining_categories: Array.isArray(step1.mining_categories) && step1.mining_categories.length > 0
         ? step1.mining_categories
@@ -155,25 +182,14 @@ exports.submitRegistration = async (req, res, next) => {
       owners,
 
       // Step 3 mapping
-      address: (() => {
-        let lat = step3.latitude != null ? Number(step3.latitude) : undefined;
-        let lng = step3.longitude != null ? Number(step3.longitude) : undefined;
-        if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && step3.google_map_location) {
-          const match = String(step3.google_map_location).match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
-          if (match) {
-            lat = Number(match[1]);
-            lng = Number(match[2]);
-          }
-        }
-        return {
-          state: step3.state,
-          district: step3.district,
-          area: step3.area,
-          full_address: step3.address || step3.showroom_address,
-          google_map_location: step3.google_map_location,
-          ...(Number.isFinite(lat) && Number.isFinite(lng) ? { latitude: lat, longitude: lng } : {})
-        };
-      })(),
+      address: {
+        state: step3.state,
+        district: step3.district,
+        area: step3.area,
+        full_address: step3.address || step3.showroom_address,
+        google_map_location: step3.google_map_location,
+        ...(Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : {})
+      },
       premises_status: step3.premises_status,
       terms_accepted: step3.terms_accepted,
       terms_accepted_at: new Date(),
